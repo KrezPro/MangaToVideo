@@ -1,0 +1,58 @@
+{
+  "project_name": "myproject",
+  "ignore_patterns": [
+    "**",
+    "!**/",
+    ".idea",
+    ".vs",
+    "Binaries",
+    "Intermediate",
+    "BuildTools_Surgery",
+    "Content",
+    "Saved",
+    "DerivedDataCache",
+    "Build",
+    "!Source/*.txt",
+    "!Source/**/*.txt",
+    "!*.txt",
+    "!**/*.cpp",
+    "!**/*.h",
+    "!**/*.Build.cs",
+    "!**/*.Target.cs",
+    "!**/*.uproject",
+    "!**/*.uplugin",
+    "!**/*.ini",
+    "!**/*.txt",
+    "!**/*.usf",
+    "!**/*.ush",
+    ".git",
+    ".aicoder"
+  ],
+  "context_focus": [
+  
+  "Source/GoodSimSimulator/Public/Actors/Gameplay/ColonyPlayerController.h",
+"Source/GoodSimSimulator/Private/Actors/Gameplay/ColonyPlayerController.cpp",
+"Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h",
+"Source/GoodSimSimulator/Public/Systems/ConstructionSystem/ColonyBuildingSubsystem.h",
+  "Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h",
+"Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h",
+"Source/GoodSimSimulator/Private/Tools/ColonyBuildingBaker.cpp",
+  "Source/GoodSimSimulator/Public/Tools/ColonyItemBaker.h",
+"Source/GoodSimSimulator/Private/Tools/ColonyItemBaker.cpp",
+"Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h",
+"Source/GoodSimSimulator/Public/Data/Definitions/ColonyBuildingDefinition.h",
+"Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h",
+"Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyGridManager.h",
+"Source/GoodSimSimulator/Private/Systems/WorldSystem/ColonyGridManager.cpp",
+"Source/GoodSimSimulator/Public/Actors/Rendering/ColonyWorldRenderer.h",
+"Source/GoodSimSimulator/Private/Actors/Rendering/ColonyWorldRenderer.cpp",
+"Source/GoodSimSimulator/Public/Actors/Gameplay/ColonyPlayerController.h",
+"Source/GoodSimSimulator/Private/Actors/Gameplay/ColonyPlayerController.cpp",
+
+
+
+    "Source/GoodSimSimulator/GoodSimSimulator.Build.cs",
+    "**/*.txt"
+  ],
+  "max_file_size_kb": 100
+}

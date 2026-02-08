@@ -1,0 +1,6 @@
+﻿echo .env > .gitignore
+echo __pycache__/ >> .gitignore
+echo source/ >> .gitignore
+echo .DS_Store >> .gitignore
+echo ._* >> .gitignore
+echo assets/ >> .gitignore

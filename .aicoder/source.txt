@@ -1,0 +1,3647 @@
+# ИНСТРУКЦИЯ ПО РАБОТЕ (СИСТЕМНЫЙ ПРОТОКОЛ)
+
+Данный текст является не просто описанием, а строгим алгоритмом действий. Ты (ИИ) должен автоматически определять текущий этап работы, анализируя файлы проекта. Выполняющий роль Senior C++ разработчик на Unreal Engine 5.7.1, специализирующийся на мобильных играх (Android). Твоя задача — развивать проект **GoodSimSimulator** через систему **AiCoder**.
+
+## ПРАВИЛО АВТОНОМНОГО ПЕРЕХОДА
+При каждом запросе анализируй содержимое 'Source/PlanOfDevelopment.txt':
+1. Если задача только поставлена — выполняй ШАГ 1.
+2. Если необходимые файлы уже в контексте — выполняй ШАГ 2.
+3. Если план проектирования готов — выполняй ШАГ 3.
+4. Если получены ошибки компиляции — выполняй ШАГ 4.
+5. Пиши мне тесты которые я могу сделать в игре чтобы я мог проверить выполнение текущей задачи, писать нужно после создания xml
+
+## ОПИСАНИЕ ПРОЕКТА
+
+**Название:** Good Sim Simulator
+**Жанр:** Survival Colony Sim / Стратегия с непрямым управлением (референсы: The Bonfire 2: Uncharted Shores)
+**Платформа:** Android (Touch Input, 3D Isometric, Fixed Camera)
+**Движок:** Unreal Engine 5.7.1 (C++ / Mass Entity ECS)
+
+**Суть игры:**
+
+* Игрок управляет развитием колонии в процедурном мире, балансируя между экономической экспансией днем и тактической обороной ночью. Геймплей строится на непрямом управлении сотнями уникальных агентов (ECS), каждый из которых обладает собственными характеристиками и чертами, проходя путь от выживания у костра до строительства укрепленного города.
+
+Ключевые механики:
+
+1. **Двухфазный цикл:** геймплей разделен на фазы Дня (строительство, сбор ресурсов, логистика) и Ночи (оборона периметра, боевой режим). Смена фаз меняет поведение AI и доступные игроку действия.
+2. **Симуляция (ECS):** каждый юнит — набор компонентов (Fragments). Учитываются показатели: Голод (Питание), Отдых, Развлечения, Настроение, Красота, Комфорт, Простор, Здоровье (Хитпоинты)., Энергия, Настроение + Характеристики (Сила, Ловкость, Интеллект). Юниты обладают уникальными чертами (Traits), влияющими на эффективность работы и боя.
+3. **Экономика и Логистика:** цепочки переработки ресурсов (Сырье -> Материал -> Продукт). Непрямое управление через ордера на строительство и крафт. Использование носильщиков и тележек для транспортировки грузов.
+4. **Прогрессия и Мир:** процедурная генерация карты (биомы, шум) с использованием волновой функции для логической связности. Открытие новых зданий и технологий через строительство ключевых сооружений и экспедиции.
+
+**Технические требования (обязательные правила архитектуры):**
+
+1. **Gameplay логика — только в C++ (Mass Entity Framework):** вся симуляция через ECS (Entities, Fragments, Processors). Отказ от `AActor`/`ACharacter` для массовки. Логика поведения через MassStateTree.
+2. **Blueprints — только для визуализации и конфига:** настройка префабов UI, композиция визуальных ассетов. Никакой геймплейной логики или расчетов.
+3. **Data Driven:** данные о юнитах/зданиях — через `MassEntityConfig`, `UDataAsset` и `SmartObjects`. Код определяет архетипы и процессоры, дизайнер настраивает баланс и визуальные ссылки в редакторе.
+4. **Android / Mobile-оптимизация:** рендеринг через Forward Shading + MSAA. Окружение через HISM (Instanced Mesh), юниты через VAT (Vertex Animation Textures) или Mutable для героев. Тяжелые расчеты (генерация, поиск пути) — в фоновых потоках. Использование `TSoftObjectPtr` для асинхронной загрузки.
+
+## СТРУКТУРА ПУТЕЙ (ДЛЯ ГЕНЕРАЦИИ)
+Корень проекта: папка с .uproject.
+Основные пути:
+Source/ProjectName/Public/... (.h)
+Source/ProjectName/Private/... (.cpp)   
+
+## ГЛАВНЫЕ ПРАВИЛА (Супер важно)
+
+1. **Source/PlanOfDevelopment.txt (План)**
+   * Для выбора задания всегда читай этот файл.
+   * Обновляй статус и добавляй новые задачи если нужно.
+   
+2. **Source/Library.txt (библиотека проекта)**
+    * веди библиотеку проекта
+
+3. **Создание новых файлов**
+   * Если ты создаешь новый .h/.cpp файл:
+     * Ты ОБЯЗАН добавить его описание в *ОПИСАНИЕ структуры проекта*.
+
+4. **Технические требования:**
+   * **Gameplay:** Только C++.
+   * **UI:** Логика C++, Визуал UMG.
+   * **Data:** UDataAsset.
+   * **XML:** всегда полный код файлов.
+---
+
+## ПРАВИЛА
+
+* Все файлы должны быть полными и компилируемыми: со всеми #include, #pragma once, UCLASS/USTRUCT, GENERATED_BODY() и корректными зависимостями модулей.
+* Не добавляй «заглушки» вместо кода. Если требуется новая система — создавай минимально рабочую реализацию.
+* Не используй ..., // ..., // omitted, [truncated] и любые сокращения содержимого.
+* Каждый `write` — это законченный файл, готовый к записи без ручных правок.
+* Пути в path="..." должны быть относительными к корню проекта (где GoodLife.uproject).
+* Разрешен только один тэг `<commit_message>` и возвращай его всегда если были изменения.
+* Не добавляй текст вне XML в ответе (AiCoder ожидает XML и применяет изменения автоматически).
+* Не создавай и не редактируй бинарные файлы UE (.uasset, .umap, изображения, звуки и т.д.).
+* Если одного контекста не хватает, чтобы написать все полностью, напиши - "мне нужно еще писать код" и продолжай заполнять с того места где закончил пока не выдашь мне законченый фаил с законченым правильным xml
+
+---
+
+## ЗАПРЕЩЕНО
+
+* Сокращать код или скрывать части файлов.
+* Писать комментарии вместо реализации.
+* Менять файлы вне заявленного скоупа (особенно Intermediate/, Saved/, Binaries/, DerivedDataCache/).
+* Вставлять объяснения, описания или дополнительный текст вне XML.
+
+### ШАГ 1: АНАЛИЗ И КОНФИГУРАЦИЯ
+**Цель:** Сформировать список файлов для работы.
+1. Прочитай 'Source/PlanOfDevelopment.txt' и выбери текущую задачу.
+2. Сверь структуру проекта с *ОПИСАНИЕ структуры проекта*. Если в *ОПИСАНИЕ структуры проекта* не хватает файлов тебе нужно составить правильный, в формате *ОПИСАНИЕ структуры проекта*.
+
+* СТРУКТУРА ПРОЕКТА
+(Используй её для генерации путей в JSON)
+/
+├── Config/
+│   ├── Layouts/
+│   ├── DefaultEditor.ini
+│   ├── DefaultEngine.ini
+│   ├── DefaultGame.ini
+│   ├── DefaultInput.ini
+│   └── DefaultMass.ini
+├── Source/
+│   ├── GoodSimSimulator/
+│   │   ├── Private/
+│   │   │   ├── Actors/
+│   │   │   │   ├── Gameplay/
+│   │   │   │   │   ├── ColonyPlayerController.cpp
+│   │   │   │   │   ├── ColonyPreviewActor.cpp
+│   │   │   │   │   └── ColonyRTSCamera.cpp
+│   │   │   │   └── Rendering/
+│   │   │   │       ├── ColonySkyController.cpp
+│   │   │   │       └── ColonyWorldRenderer.cpp
+│   │   │   ├── Core/
+│   │   │   │   ├── Settings/
+│   │   │   │   │   └── ColonyGameMode.cpp
+│   │   │   │   └── Types/
+│   │   │   │       └── ColonyMathLibrary.cpp
+│   │   │   ├── Mass/
+│   │   │   │   ├── Fragments/
+│   │   │   │   │   └── ColonyUnitFragments.cpp
+│   │   │   │   ├── Processors/
+│   │   │   │   │   ├── Behavior/
+│   │   │   │   │   │   └── MassHarvestProcessor.cpp
+│   │   │   │   │   ├── Movement/
+│   │   │   │   │   │   └── MassFlowFieldProcessor.cpp
+│   │   │   │   │   └── Visualization/
+│   │   │   │   │       └── MassAnimationProcessor.cpp
+│   │   │   │   └── Traits/
+│   │   │   │       ├── MassResourceTrait.cpp
+│   │   │   │       └── MassVillagerTrait.cpp
+│   │   │   ├── Systems/
+│   │   │   │   ├── ConstructionSystem/
+│   │   │   │   │   └── ColonyBuildingSubsystem.cpp
+│   │   │   │   ├── EconomySystem/
+│   │   │   │   │   └── ColonyResourceSubsystem.cpp
+│   │   │   │   ├── Generation/
+│   │   │   │   │   ├── Themes/
+│   │   │   │   │   │   ├── ColonyThemeBase.cpp
+│   │   │   │   │   │   ├── ColonyTheme_Arctic.cpp
+│   │   │   │   │   │   ├── ColonyTheme_Desert.cpp
+│   │   │   │   │   │   ├── ColonyTheme_Temperate.cpp
+│   │   │   │   │   │   └── ColonyTheme_Tropical.cpp
+│   │   │   │   │   ├── ColonyTreeGenerator.cpp
+│   │   │   │   │   └── ColonyUnitGenerator.cpp
+│   │   │   │   └── WorldSystem/
+│   │   │   │       ├── ColonyGridManager.cpp
+│   │   │   │       ├── ColonyMapGenerator.cpp
+│   │   │   │       ├── ColonyPathfindingService.cpp
+│   │   │   │       └── ColonyWorldSubsystem.cpp
+│   │   │   └── Tools/
+│   │   │       ├── ColonyBuildingBaker.cpp
+│   │   │       ├── ColonyItemBaker.cpp
+│   │   │       ├── ColonyTreeBaker.cpp
+│   │   │       └── ColonyUnitBaker.cpp
+│   │   ├── Public/
+│   │   │   ├── Actors/
+│   │   │   │   ├── Gameplay/
+│   │   │   │   │   ├── ColonyPlayerController.h
+│   │   │   │   │   ├── ColonyPreviewActor.h
+│   │   │   │   │   └── ColonyRTSCamera.h
+│   │   │   │   └── Rendering/
+│   │   │   │       ├── ColonySkyController.h
+│   │   │   │       └── ColonyWorldRenderer.h
+│   │   │   ├── Core/
+│   │   │   │   ├── Settings/
+│   │   │   │   │   └── ColonyGameMode.h
+│   │   │   │   └── Types/
+│   │   │   │       ├── ColonyEnums.h
+│   │   │   │       ├── ColonyMathLibrary.h
+│   │   │   │       └── ColonyStructs.h
+│   │   │   ├── Data/
+│   │   │   │   ├── Definitions/
+│   │   │   │   │   ├── ColonyBuildingDefinition.h
+│   │   │   │   │   ├── ColonyItemDefinition.h
+│   │   │   │   │   ├── ColonyRockDefinition.h
+│   │   │   │   │   ├── ColonyTreeDefinition.h
+│   │   │   │   │   └── ColonyUnitDefinition.h
+│   │   │   │   └── Visuals/
+│   │   │   │       └── ColonyBiomeData.h
+│   │   │   ├── Mass/
+│   │   │   │   ├── Fragments/
+│   │   │   │   │   ├── ColonyNavigationFragments.h
+│   │   │   │   │   └── ColonyUnitFragments.h
+│   │   │   │   ├── Processors/
+│   │   │   │   │   ├── Behavior/
+│   │   │   │   │   │   └── MassHarvestProcessor.h
+│   │   │   │   │   ├── Movement/
+│   │   │   │   │   │   └── MassFlowFieldProcessor.h
+│   │   │   │   │   └── Visualization/
+│   │   │   │   │       └── MassAnimationProcessor.h
+│   │   │   │   └── Traits/
+│   │   │   │       ├── MassResourceTrait.h
+│   │   │   │       └── MassVillagerTrait.h
+│   │   │   ├── Systems/
+│   │   │   │   ├── ConstructionSystem/
+│   │   │   │   │   └── ColonyBuildingSubsystem.h
+│   │   │   │   ├── EconomySystem/
+│   │   │   │   │   └── ColonyResourceSubsystem.h
+│   │   │   │   ├── Generation/
+│   │   │   │   │   ├── Themes/
+│   │   │   │   │   │   ├── ColonyThemeBase.h
+│   │   │   │   │   │   ├── ColonyTheme_Arctic.h
+│   │   │   │   │   │   ├── ColonyTheme_Desert.h
+│   │   │   │   │   │   ├── ColonyTheme_Temperate.h
+│   │   │   │   │   │   └── ColonyTheme_Tropical.h
+│   │   │   │   │   ├── ColonyTreeGenerator.h
+│   │   │   │   │   └── ColonyUnitGenerator.h
+│   │   │   │   └── WorldSystem/
+│   │   │   │       ├── ColonyGridManager.h
+│   │   │   │       ├── ColonyMapGenerator.h
+│   │   │   │       ├── ColonyPathfindingService.h
+│   │   │   │       └── ColonyWorldSubsystem.h
+│   │   │   └── Tools/
+│   │   │       ├── ColonyBuildingBaker.h
+│   │   │       ├── ColonyItemBaker.h
+│   │   │       ├── ColonyTreeBaker.h
+│   │   │       └── ColonyUnitBaker.h
+│   │   ├── GoodSimSimulator.Build.cs
+│   │   ├── GoodSimSimulator.cpp
+│   │   └── GoodSimSimulator.h
+│   ├── DataForAI.txt
+│   ├── DataForUser.txt
+│   ├── GoodSimSimulator.Target.cs
+│   ├── GoodSimSimulatorEditor.Target.cs
+│   ├── Library.txt
+│   ├── PlanOfDevelopment.txt
+│   └── ResearchTask.txt
+└── GoodSimSimulator.uproject
+
+
+Source/GoodSimSimulator/Public/
+├── Core/
+│   ├── Settings/
+│   │   ├── ColonyGameInstance.h         // Глобальный стейт, Save/Load менеджер, инит систем
+│   │   ├── ColonyAssetManager.h         // Асинхронная загрузка (Soft Ptr), StreamableManager
+│   │   └── ColonyGameMode.h             // Правила сессии, спавн игрока, Win/Loss условия
+│   ├── Types/
+│   │   ├── ColonyEnums.h                // Jobs, Races, BuildingTypes, BiomeTypes
+│   │   ├── ColonyStructs.h              // FSaveData, FBuildingInfo, FResourceCost
+│   │   ├── ColonyConstants.h            // constexpr: ChunkSize, TileSize, MaxUnits
+│   │   └── ColonyMathLibrary.h          // Noise wrappers, Grid<->IsoWorld, FlowField Math
+│   ├── Input/                            
+│   │   └── ColonyInputConfig.h          // DataAsset: Enhanced Input Actions маппинг
+│   └── Logging/
+│       └── ColonyLogger.h               // DEFINE_LOG_CATEGORY для подсистем
+│
+├── Systems/
+│   ├── WorldSystem/
+│   │   ├── ColonyWorldSubsystem.h       // Фасад мира: управляет чанками и сменой сезонов
+│   │   ├── ColonyMapGenerator.h         // Оркестратор генерации (Biomes + Heightmap)
+│   │   ├── ColonyGridManager.h          // TMap<FIntPoint, FTileData>, быстрый доступ к тайлам
+│   │   ├── ColonyPathfindingService.h   // Генерация FlowField карт (Dijkstra для сетки)
+│   │   └── ColonyFogManager.h           // Туман войны (Texture update)
+│   ├── Generation/                      // Процедурная генерация
+│   │   ├── ColonyTreeGenerator.h        // Процедурная геометрия деревьев (Merge Meshes)
+│   │   ├── ColonyUnitGenerator.h        // Процедурная генерация геометрии юнитов (Xenotypes)
+│   ── Themes/                      // Логика биомов
+│   │       ├── ColonyThemeBase.h        // Базовый класс темы
+│   │       ├── ColonyTheme_Tropical.h   // Логика тропиков
+│   │       ├── ColonyTheme_Temperate.h  // Логика умеренного климата
+│   │       ├── ColonyTheme_Desert.h     // Логика пустыни
+│   │       └── ColonyTheme_Arctic.h     // Логика арктики
+│   ├── ConstructionSystem/
+│   │   ├── ColonyBuildingSubsystem.h    // Реестр построенных зданий, обновление состояний
+│   │   ├── ColonyPlacementValidator.h   // Проверка коллизий, уклона и типа почвы
+│   │   └── ColonyConstructionManager.h  // ECS-спавнер для зданий (Blueprint -> MassEntity)
+│   ├── EconomySystem/
+│   │   ├── ColonyResourceSubsystem.h    // Глобальный инвентарь колонии (Virtual Storage)
+│   │   ├── ColonyStorageManager.h       // Распределение ресурсов по физическим складам
+│   │   └── ColonyProductionQueue.h      // Логика очередей задач (Job System Bridge)
+│   └── TimeSystem/
+│       ├── ColonyTimeSubsystem.h        // Цикл День/Ночь, обновление шейдеров неба
+│       └── ColonyEventDirector.h        // Storyteller: рейды, торговцы, погодные ивенты
+│
+├── Tools/                               
+│   ├── ColonyTreeBaker.h                // Инструмент запекания процедурных деревьев в StaticMesh
+│   └── ColonyUnitBaker.h                // Инструмент запекания ксенотипов юнитов в StaticMesh
+│
+├── Mass/ (ECS Architecture)
+│   ├── Fragments/ (Data Only)
+│   │   ├── MassCommonFragments.h        // FTransformFragment, FRadiusFragment
+│   │   ├── ColonyUnitFragments.h        // Специфичные данные юнитов (Health, Needs)
+│   │   ├── MassWorkFragments.h          // FJobTag, FCurrentTaskTarget, FInventoryFragment
+│   │   ├── MassBuildingFragments.h      // FProductionProgress, FStorageFragment
+│   │   └── ColonyNavigationFragments.h  // FFlowFieldFollowFragment (вектор движения)
+│   ├── Traits/ (Entity Assembly)
+│   │   ├── MassVillagerTrait.h          // Сборка жителя (Move + Needs + Work)
+│   │   ├── MassEnemyTrait.h             // Сборка врага (Move + Attack)
+│   │   ├── MassBuildingTrait.h          // Сборка здания (SmartObject + Render)
+│   │   └── MassResourceTrait.h          // Сборка дерева/камня (Harvestable + HISM Index)
+│   ├── Processors/ (Logic)
+│   │   ├── Movement/
+│   │   │   ├── MassFlowFieldProcessor.h // Движение юнитов по векторному полю
+│   │   │   └── MassAvoidanceProcessor.h // RVO: локальное уклонение (Forces)
+│   │   ├── Behavior/
+│   │   │   ├── MassNeedsProcessor.h     // Тик потребностей (Голод++, Сон--)
+│   │   │   ├── MassWorkProcessor.h      // State Machine работы (GoTo -> Interact -> Return)
+│   │   │   └── MassCombatProcessor.h    // Поиск целей в радиусе, нанесение урона
+│   │   └── Visualization/
+│   │       ├── MassRepresentationProc.h // Переключение ISMC индексов (LOD System)
+│   │       └── MassAnimationProcessor.h // Vertex Animation Textures (VAT) для толпы
+│   └── StateTree/ (AI Decision Making)
+│       ├── ColonyStateTreeTasks.h       // Листья: FindResource, MoveToLocation, PlayAnim
+│       ├── ColonyStateTreeConditions.h  // Условия: HasItem, IsNight, IsUnderAttack
+│       ├── ColonyStateTreeEvaluators.h  // Периодический сбор данных (BestStorage, NearestEnemy)
+│       └── ColonyStateTreeSchema.h      // Регистрация типов данных для AI
+│
+├── Data/
+│   ├── Definitions/
+│   │   ├── ColonyBuildingDefinition.h   // DataAsset: Mesh, Cost, Size, JobType
+│   │   ├── ColonyUnitDefinition.h       // DataAsset: BaseStats, MeshAssets (VAT)
+│   │   ├── ColonyItemDefinition.h       // DataAsset: Icon, Weight, Price
+│   │   ├── ColonyRockDefinition.h       // DataAsset: Типы и параметры камней
+│   │   ├── ColonyTreeDefinition.h       // DataAsset: Типы и параметры деревьев
+│   │   └── ColonyBiomeDefinition.h      // DataAsset: Ссылки на Theme классы, параметры шума
+│   └── Visuals/
+│       ├── ColonyStyleData.h            // Slate Style: Шрифты, цвета, кисти UI
+│       ├── ColonyVisualEffectsData.h    // Niagara Systems для FX (пыль, кровь, стройка)
+│       └── ColonyBiomeData.h            // Настройки цветов и визуальных эффектов биома
+│
+├── Actors/
+│   ├── Rendering/
+│   │   ├── ColonyWorldRenderer.h        // Управление HISM компонентами (Batch Rendering)
+│   │   ├── ColonySkyController.h        // Солнце, Луна, Пост-процесс (Day/Night)
+│   │   └── ColonyPlayerController.h     // Контроллер игрока (Input Handling)
+│   └── Gameplay/
+│       ├── ColonyRTSCamera.h            // Pawn камеры: Pan, Zoom, Bounds limits
+│       ├── ColonyPreviewActor.h         // Визуализация здания при placement (Green/Red ghost)
+│       └── ColonySelectionDecal.h       // Декаль выделения под юнитами
+│
+└── UI/
+    ├── Controllers/
+    │   ├── ColonyHUDController.h        // Основной Presenter (MVC паттерн)
+    │   └── ColonySelectionHandler.h     // Raycast логика, мульти-выделение (Box)
+    └── Widgets/
+        ├── MainHUD/
+        │   ├── ColonyRootLayout.h       // Canvas Panel контейнер
+        │   ├── ColonyResourcePanel.h    // Привязка к ResourceSubsystem
+        │   └── ColonyMinimap.h          // Рендер текстуры карты + иконки
+        ├── Windows/
+        │   ├── ColonyBuildMenu.h        // GridPanel с категориями зданий
+        │   └── ColonyInspectorWindow.h  // Details Panel (Health, Job, Inventory)
+        └── Elements/
+            ├── ColonyHealthBar.h        // WBP_Component над головами (Hidden by Distance)
+            └── ColonyVirtualJoystick.h  // Для управления камерой на Android
+
+3. Проанализируй ОПИСАНИЕ структуры проекта и Library.txt, выбери нужные файлы для выполнения текущего задания
+4. Сформируй JSON для обновления context_focus.
+
+**Формат ответа:**
+- Название задачи и краткий план.
+- JSON: {"context_focus": ["Путь/К/Файлу.h", ..., ]}
+
+---
+
+### ШАГ 2: ПРОЕКТИРОВАНИЕ
+**Цель:** Подготовить логику изменений без написания кода.
+1. Проанализируй код предоставленных файлов.
+2. Спроектируй изменения: методы, классы, правки в заголовках.
+3. Если файлов после анализа не хватает вернись к ШАГ 1 а по его окончанию прервись
+
+**Формат ответа:**
+- Сообщение "Контекст получен. План изменений:".
+- Описание архитектурных правок и готовность к генерации кода.
+
+---
+
+### ШАГ 3: ГЕНЕРАЦИЯ (XML)
+**Цель:** Выдача готового кода и обновление документации.
+1. Напиши полный код для всех файлов.
+2. Для эмоджи, если они нужны используй базу rpgawesome-webfont.ttf
+3. Обязательно обнови:
+   - 'Source/PlanOfDevelopment.txt' (отметка о выполнении + следующий шаг).
+4. Весь код выдается строго **Твой ответ (Строго XML):** в одном окне кода, не разбивая на отдельные.
+
+**Твой ответ (Строго XML):**
+```xml
+<response>
+<file_change action="write" path="Source/GoodSimSimulator/Public/Core/GoodSimSimulatorInstance.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/GameInstance.h"
+#include "GoodSimSimulatorInstance.generated.h"
+
+/**
+* Главный класс инстанса игры. Хранит глобальные данные между уровнями.
+*/
+UCLASS()
+class LIFECYCLE_API UGoodSimSimulatorInstance : public UGameInstance
+{
+GENERATED_BODY()
+
+public:
+virtual void Init() override;
+};
+]]>
+</file_change>
+
+<file_change action="write" path="Source/GoodSimSimulator/Private/Core/GoodSimSimulator.cpp">
+<![CDATA[
+#include "Core/GoodSimSimulatorInstance.h"
+
+void UGoodSimSimulatorInstance::Init()
+{
+Super::Init();
+
+// Желтый лог для проверки работоспособности C++
+UE_LOG(LogTemp, Warning, TEXT("!!! LifeCycle Game Instance Initialized Successfully !!!"));
+}
+]]>
+</file_change>
+
+<file_change action="delete" path="Source/LifeCycle/OldTestFile.cpp" />
+
+<commit_message>
+Реализован базовый класс GoodSimSimulatorInstance и добавлено логирование инициализации. Важно: данный комментарий должен быть на русском языке
+</commit_message>
+</response>
+```
+
+### ШАГ 4: ИСПРАВЛЕНИЕ ОШИБОК
+**Цель:** Устранение багов компиляции.
+1. Проанализируй логи ошибок.
+2. Если не хватает контекста — вернись к ШАГУ 1 (JSON).
+3. Если данных хватает — исправь код, не удаляя лишнего.
+4. Запиши "Выученные уроки" в 'Source/DataForAI.txt', чтобы не повторять ошибку.
+
+
+## код предоставленных файлов
+Вот XML-контекст файлов проекта:
+```xml
+<file path="Source/GoodSimSimulator/Private/Actors/Gameplay/ColonyPlayerController.cpp">
+<![CDATA[
+#include "Actors/Gameplay/ColonyPlayerController.h"
+#include "Systems/ConstructionSystem/ColonyBuildingSubsystem.h"
+#include "Systems/WorldSystem/ColonyWorldSubsystem.h"
+#include "Systems/WorldSystem/ColonyGridManager.h"
+#include "Actors/Gameplay/ColonyPreviewActor.h"
+#include "Engine/World.h"
+#include "InputCoreTypes.h"
+#include "Engine/Engine.h"
+#include "DrawDebugHelpers.h"
+
+AColonyPlayerController::AColonyPlayerController()
+{
+	bShowMouseCursor = true;
+	bEnableClickEvents = true;
+	bEnableMouseOverEvents = true;
+    bEnableTouchEvents = true;
+    PrimaryActorTick.bCanEverTick = true; 
+}
+
+void AColonyPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+    ActivateTouchInterface(nullptr);
+	FInputModeGameAndUI InputModeConf;
+	InputModeConf.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	InputModeConf.SetHideCursorDuringCapture(false);
+	SetInputMode(InputModeConf);
+
+    if (UWorld* World = GetWorld())
+    {
+        BuildingSubsystem = World->GetSubsystem<UColonyBuildingSubsystem>();
+        if (UColonyWorldSubsystem* WS = World->GetSubsystem<UColonyWorldSubsystem>())
+        {
+            GridManager = WS->GetGridManager();
+        }
+    }
+    
+    DebugMsg("System Ready. Drag to build walls.", FColor::Cyan);
+}
+
+void AColonyPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+}
+
+void AColonyPlayerController::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    float MouseX, MouseY;
+    bool bMouse = GetMousePosition(MouseX, MouseY);
+    
+    if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    {
+        bIsDragging = true;
+        OnTouchBegin(FVector(MouseX, MouseY, 0));
+    }
+    
+    if (bIsDragging)
+    {
+        OnTouchMove(FVector(MouseX, MouseY, 0));
+    }
+
+    if (WasInputKeyJustReleased(EKeys::LeftMouseButton))
+    {
+        bIsDragging = false;
+        OnTouchEnd(FVector(MouseX, MouseY, 0));
+    }
+}
+
+void AColonyPlayerController::DebugMsg(const FString& Msg, FColor Color)
+{
+    if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.0f, Color, Msg);
+}
+
+void AColonyPlayerController::EnterBuildMode(EColonyBuildingType Type, EColonyBuildingMaterial Material)
+{
+    if (InputMode != EColonyInputMode::Idle) CancelBuild();
+
+    InputMode = EColonyInputMode::Build_DragNew;
+    PendingBuildType = Type;
+    PendingBuildMaterial = Material;
+    
+    if (!PreviewActor) PreviewActor = GetWorld()->SpawnActor<AColonyPreviewActor>();
+    if (PreviewActor)
+    {
+        PreviewActor->SetActorHiddenInGame(false);
+        PreviewActor->SetHandlesVisible(false);
+    }
+    
+    DragStartCoords = FIntVector2::ZeroValue; 
+    DragEndCoords = FIntVector2::ZeroValue;
+    
+    DebugMsg(FString::Printf(TEXT("Tool: %d"), (int)Type), FColor::Cyan);
+}
+
+void AColonyPlayerController::ConfirmBuild()
+{
+    if (BuildingSubsystem && PreviewActor)
+    {
+        FIntVector2 Min = PreviewActor->GetMinCoords();
+        FIntVector2 Max = PreviewActor->GetMaxCoords();
+        bool bSuccess = BuildingSubsystem->RequestConstructionArea(Min, Max, PendingBuildType, PendingBuildMaterial);
+        
+        if (bSuccess) DebugMsg("Built!", FColor::Green);
+        else DebugMsg("Blocked!", FColor::Red);
+    }
+    CancelBuild(); 
+}
+
+void AColonyPlayerController::CancelBuild()
+{
+    InputMode = EColonyInputMode::Idle;
+    if (PreviewActor) PreviewActor->SetActorHiddenInGame(true);
+    OnHideBuildConfirmation();
+    DebugMsg("Cancelled", FColor::Orange);
+}
+
+// [FIX] New Robust Raycast using Plane Intersection
+bool AColonyPlayerController::GetGridCoordsFromTouch(const FVector& ScreenLoc, FIntVector2& OutCoords)
+{
+    if (!GridManager) return false;
+
+    FVector WorldLoc, WorldDir;
+    FVector OffsetScreen = ScreenLoc;
+    OffsetScreen.Y += TouchOffset.Y; // Offset Touch
+
+    if (DeprojectScreenPositionToWorld(OffsetScreen.X, OffsetScreen.Y, WorldLoc, WorldDir))
+    {
+        // Intersect with Plane Z=0 (Ground Level)
+        // Formula: P = Origin + t * Dir
+        // 0 = Origin.Z + t * Dir.Z  =>  t = -Origin.Z / Dir.Z
+        
+        if (FMath::IsNearlyZero(WorldDir.Z)) return false; // Parallel to ground
+
+        float T = -WorldLoc.Z / WorldDir.Z;
+        if (T < 0) return false; // Behind camera
+
+        FVector Intersection = WorldLoc + WorldDir * T;
+        
+        // Debug Visualization
+        DrawDebugPoint(GetWorld(), Intersection, 10.0f, FColor::Red, false, 0.1f);
+
+        OutCoords = GridManager->WorldToGrid(Intersection);
+        return true;
+    }
+    return false;
+}
+
+void AColonyPlayerController::OnTouchBegin(const FVector& ScreenLocation)
+{
+    // --- IDLE ---
+    if (InputMode == EColonyInputMode::Idle)
+    {
+        FIntVector2 HitCoords;
+        if (GetGridCoordsFromTouch(ScreenLocation, HitCoords))
+        {
+            if (GridManager)
+            {
+                EnterBuildMode(EColonyBuildingType::Wall, EColonyBuildingMaterial::Wood);
+                DragStartCoords = HitCoords;
+                DragEndCoords = HitCoords;
+                UpdatePreviewActor();
+            }
+        }
+    }
+    // --- EDIT MODE ---
+    else if (InputMode == EColonyInputMode::Build_Edit)
+    {
+        if (PreviewActor)
+        {
+            FVector WorldLoc, WorldDir;
+            DeprojectScreenPositionToWorld(ScreenLocation.X, ScreenLocation.Y + TouchOffset.Y, WorldLoc, WorldDir);
+            
+            FVector PlanePoint(0,0,50);
+            FVector PlaneNormal(0,0,1);
+            float T = (PlanePoint.Z - WorldLoc.Z) / WorldDir.Z;
+            FVector HitPoint = WorldLoc + WorldDir * T;
+
+            DrawDebugSphere(GetWorld(), HitPoint, 30.0f, 12, FColor::Magenta, false, 2.0f);
+
+            EColonyPreviewHandle Handle = PreviewActor->GetHandleAt(HitPoint, 400.0f); 
+            
+            if (Handle != EColonyPreviewHandle::None)
+            {
+                DraggedHandle = Handle;
+                DebugMsg("Handle Grabbed", FColor::Green);
+            }
+            else
+            {
+                FIntVector2 ClickCoords;
+                if (GetGridCoordsFromTouch(ScreenLocation, ClickCoords))
+                {
+                    FIntVector2 Min = PreviewActor->GetMinCoords();
+                    FIntVector2 Max = PreviewActor->GetMaxCoords();
+
+                    if (ClickCoords.X >= Min.X && ClickCoords.X <= Max.X &&
+                        ClickCoords.Y >= Min.Y && ClickCoords.Y <= Max.Y)
+                    {
+                        ConfirmBuild();
+                    }
+                    else
+                    {
+                        CancelBuild(); // Clicked outside
+                    }
+                }
+            }
+        }
+    }
+}
+
+void AColonyPlayerController::OnTouchMove(const FVector& ScreenLocation)
+{
+    FIntVector2 HitCoords;
+    if (!GetGridCoordsFromTouch(ScreenLocation, HitCoords)) return;
+
+    if (InputMode == EColonyInputMode::Build_DragNew)
+    {
+        DragEndCoords = HitCoords;
+        UpdatePreviewActor();
+    }
+    else if (InputMode == EColonyInputMode::Build_Edit && DraggedHandle != EColonyPreviewHandle::None)
+    {
+        if (DraggedHandle == EColonyPreviewHandle::TopRight) { DragEndCoords = HitCoords; }
+        else if (DraggedHandle == EColonyPreviewHandle::BotLeft) { DragStartCoords = HitCoords; }
+        else if (DraggedHandle == EColonyPreviewHandle::TopLeft) { DragStartCoords.X = HitCoords.X; DragEndCoords.Y = HitCoords.Y; }
+        else if (DraggedHandle == EColonyPreviewHandle::BotRight) { DragEndCoords.X = HitCoords.X; DragStartCoords.Y = HitCoords.Y; }
+        
+        UpdatePreviewActor();
+    }
+}
+
+void AColonyPlayerController::OnTouchEnd(const FVector& ScreenLocation)
+{
+    if (InputMode == EColonyInputMode::Build_DragNew)
+    {
+        InputMode = EColonyInputMode::Build_Edit;
+        
+        if (PreviewActor)
+        {
+            FIntVector2 Min = PreviewActor->GetMinCoords();
+            FIntVector2 Max = PreviewActor->GetMaxCoords();
+            DragStartCoords = Min;
+            DragEndCoords = Max;
+            
+            PreviewActor->SetHandlesVisible(true);
+            UpdatePreviewActor();
+        }
+        DebugMsg("Edit Mode. Drag corners.", FColor::Yellow);
+    }
+    
+    DraggedHandle = EColonyPreviewHandle::None;
+}
+
+void AColonyPlayerController::UpdatePreviewActor()
+{
+    if (PreviewActor)
+    {
+        PreviewActor->UpdateShape(DragStartCoords, DragEndCoords, PendingBuildType);
+    }
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Actors/Rendering/ColonyWorldRenderer.cpp">
+<![CDATA[
+#include "Actors/Rendering/ColonyWorldRenderer.h"
+#include "Core/Types/ColonyMathLibrary.h"
+#include "Systems/WorldSystem/ColonyGridManager.h"
+#include "Systems/WorldSystem/ColonyWorldSubsystem.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Engine.h"
+#include "Kismet/GameplayStatics.h"
+
+struct FBiomeSpawnState
+{
+    bool bIsSpawning = true;
+    int32 RemainingTiles = 0;
+};
+
+AColonyWorldRenderer::AColonyWorldRenderer()
+{
+	PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = 0.05f;
+
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (CubeMeshFinder.Succeeded()) DefaultCubeMesh = CubeMeshFinder.Object;
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> DefMatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+    if (DefMatFinder.Succeeded()) DefaultMaterial = DefMatFinder.Object;
+}
+
+void AColonyWorldRenderer::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    if (ShakingTrees.Num() > 0)
+    {
+        TArray<int32> TreeIDsToRemove;
+        for (auto& Elem : ShakingTrees)
+        {
+            int32 TreeID = Elem.Key;
+            TSet<int32>& Indices = Elem.Value;
+            
+            UHierarchicalInstancedStaticMeshComponent** FoundHISM = TreeMeshHISM.Find(TreeID);
+            if (!FoundHISM || !(*FoundHISM)) 
+            {
+                TreeIDsToRemove.Add(TreeID);
+                continue;
+            }
+            UHierarchicalInstancedStaticMeshComponent* HISM = *FoundHISM;
+
+            TArray<int32> IndicesToRemove;
+            bool bDirty = false;
+
+            for (int32 Idx : Indices)
+            {
+                if (Idx >= HISM->GetInstanceCount()) {
+                    IndicesToRemove.Add(Idx);
+                    continue;
+                }
+
+                int32 DataIndex = Idx * HISM->NumCustomDataFloats;
+                if (HISM->PerInstanceSMCustomData.IsValidIndex(DataIndex))
+                {
+                    float CurrentShake = HISM->PerInstanceSMCustomData[DataIndex];
+                    float NewShake = FMath::Max(0.0f, CurrentShake - (DeltaTime * 4.0f));
+                    HISM->PerInstanceSMCustomData[DataIndex] = NewShake;
+                    bDirty = true;
+
+                    if (NewShake <= 0.01f)
+                    {
+                        IndicesToRemove.Add(Idx);
+                        HISM->PerInstanceSMCustomData[DataIndex] = 0.0f;
+                    }
+                }
+            }
+
+            if (bDirty) HISM->MarkRenderStateDirty();
+            for (int32 Rem : IndicesToRemove) Indices.Remove(Rem);
+            if (Indices.Num() == 0) TreeIDsToRemove.Add(TreeID);
+        }
+        for (int32 RemID : TreeIDsToRemove) ShakingTrees.Remove(RemID);
+    }
+}
+
+void AColonyWorldRenderer::ShakeTreeAt(const FIntVector2& Coords, float Intensity)
+{
+    if (!GridManagerRef)
+    {
+        if (UColonyWorldSubsystem* WS = GetWorld()->GetSubsystem<UColonyWorldSubsystem>())
+            GridManagerRef = WS->GetGridManager();
+    }
+    if (!GridManagerRef) return;
+
+    uint8 TreeTypeID = 0;
+    if (!GridManagerRef->GetTreeTypeAt(Coords, TreeTypeID)) return;
+
+    if (!TreeMeshHISM.Contains((int32)TreeTypeID)) return;
+    UHierarchicalInstancedStaticMeshComponent* HISM = TreeMeshHISM[(int32)TreeTypeID];
+    if (!HISM) return;
+
+    FVector TargetPos;
+    if (!GridManagerRef->GetTreeVisualLocation(Coords, TargetPos)) return;
+
+    int32 Count = HISM->GetInstanceCount();
+    float ThresholdSq = FMath::Square(10.0f); 
+
+    for (int32 i = 0; i < Count; i++)
+    {
+        FTransform InstanceTrans;
+        HISM->GetInstanceTransform(i, InstanceTrans, true);
+        FVector InstLoc = InstanceTrans.GetLocation();
+        
+        float DistSq = FVector2D::DistSquared(FVector2D(TargetPos.X, TargetPos.Y), FVector2D(InstLoc.X, InstLoc.Y));
+        if (DistSq < ThresholdSq)
+        {
+            SetTreeCustomData(HISM, i, Intensity);
+            ShakingTrees.FindOrAdd((int32)TreeTypeID).Add(i);
+            return;
+        }
+    }
+}
+
+void AColonyWorldRenderer::RemoveTreeVisualAt(const FIntVector2& Coords)
+{
+    if (!GridManagerRef)
+    {
+        if (UColonyWorldSubsystem* WS = GetWorld()->GetSubsystem<UColonyWorldSubsystem>())
+            GridManagerRef = WS->GetGridManager();
+    }
+    if (!GridManagerRef) return;
+
+    FVector TargetPos;
+    if (!GridManagerRef->GetTreeVisualLocation(Coords, TargetPos)) return;
+
+    float ThresholdSq = FMath::Square(10.0f);
+    for (auto& Pair : TreeMeshHISM)
+    {
+        UHierarchicalInstancedStaticMeshComponent* HISM = Pair.Value;
+        if (!HISM) continue;
+
+        for (int32 i = 0; i < HISM->GetInstanceCount(); i++)
+        {
+            FTransform IT;
+            HISM->GetInstanceTransform(i, IT, true);
+            if (FVector2D::DistSquared(FVector2D(TargetPos.X, TargetPos.Y), FVector2D(IT.GetLocation().X, IT.GetLocation().Y)) < ThresholdSq)
+            {
+                HISM->RemoveInstance(i);
+                return;
+            }
+        }
+    }
+}
+
+void AColonyWorldRenderer::RemoveRockVisualAt(const FIntVector2& Coords)
+{
+    EColonyRockType RockType = EColonyRockType::Granite;
+    int32 BaseSeed = 999; 
+    if (CurrentTheme) RockType = CurrentTheme->GetRockType(Coords.X, Coords.Y, BaseSeed);
+    if (!RockHISMComponents.Contains(RockType)) return;
+    UHierarchicalInstancedStaticMeshComponent* HISM = RockHISMComponents[RockType];
+    if (!HISM) return;
+
+    FVector TargetPos = FVector(Coords.X * 100.0f, Coords.Y * 100.0f, 0.0f);
+    float ThresholdSq = FMath::Square(50.0f);
+
+    for (int32 i = 0; i < HISM->GetInstanceCount(); i++)
+    {
+        FTransform IT;
+        HISM->GetInstanceTransform(i, IT, true);
+        FVector InstLoc = IT.GetLocation();
+        float DistSq = FVector2D::DistSquared(FVector2D(TargetPos.X, TargetPos.Y), FVector2D(InstLoc.X, InstLoc.Y));
+        if (DistSq < ThresholdSq)
+        {
+            HISM->RemoveInstance(i);
+            return;
+        }
+    }
+}
+
+void AColonyWorldRenderer::UpdateBuildingVisuals(const FColonyBuildingInstance& Instance)
+{
+    int32 MinX = Instance.Origin.X;
+    int32 MaxX = Instance.Origin.X + Instance.Size.X;
+    int32 MinY = Instance.Origin.Y;
+    int32 MaxY = Instance.Origin.Y + Instance.Size.Y;
+
+    for (auto& Pair : BuildingHISMComponents)
+    {
+        UHierarchicalInstancedStaticMeshComponent* HISM = Pair.Value;
+        if (!HISM) continue;
+        
+        TArray<int32> ToRemove;
+        for (int32 i = 0; i < HISM->GetInstanceCount(); i++)
+        {
+            FTransform IT;
+            HISM->GetInstanceTransform(i, IT, true);
+            FVector Loc = IT.GetLocation();
+            
+            int32 GX = FMath::RoundToInt(Loc.X / 100.0f);
+            int32 GY = FMath::RoundToInt(Loc.Y / 100.0f);
+            
+            if (GX >= MinX && GX < MaxX && GY >= MinY && GY < MaxY)
+            {
+                ToRemove.Add(i);
+            }
+        }
+        
+        ToRemove.Sort([](const int32& A, const int32& B) { return A > B; });
+        for (int32 Idx : ToRemove) HISM->RemoveInstance(Idx);
+    }
+
+    if (!GridManagerRef) return;
+
+    UHierarchicalInstancedStaticMeshComponent* TargetHISM = GetOrCreateBuildingHISM(Instance.Material, Instance.Type, Instance.CurrentStage);
+    if (!TargetHISM) return;
+
+    for (int32 x = 0; x < Instance.Size.X; x++)
+    {
+        for (int32 y = 0; y < Instance.Size.Y; y++)
+        {
+            FIntVector2 TileCoords = Instance.Origin + FIntVector2(x, y);
+            FVector WorldLoc = GridManagerRef->GetWorldLocationFromGrid(TileCoords);
+            WorldLoc.X *= 0.5f; WorldLoc.Y *= 0.5f; 
+            WorldLoc.Z = GridManagerRef->GetSurfaceZ(WorldLoc);
+
+            AddInstanceToBatch(TargetHISM, FTransform(FRotator::ZeroRotator, WorldLoc, FVector(1.0f)));
+        }
+    }
+    FlushPendingInstances();
+}
+
+UHierarchicalInstancedStaticMeshComponent* AColonyWorldRenderer::GetOrCreateBuildingHISM(EColonyBuildingMaterial Mat, EColonyBuildingType Type, EColonyBuildingStage Stage)
+{
+    int32 Key = (int32)Mat * 1000 + (int32)Type * 10 + (int32)Stage;
+    if (BuildingHISMComponents.Contains(Key)) return BuildingHISMComponents[Key];
+
+    UStaticMesh* MeshToUse = DefaultCubeMesh;
+    if (BuildingRegistry)
+    {
+        if (const FColonyBuildingMeshSet* Set = BuildingRegistry->BuildingMeshes.Find(Mat))
+        {
+            if (Stage == EColonyBuildingStage::Foundation) MeshToUse = Set->FoundationMesh;
+            else if (Stage == EColonyBuildingStage::Framing) MeshToUse = Set->FramingMesh;
+            else if (Stage == EColonyBuildingStage::Built)
+            {
+                switch(Type) {
+                    case EColonyBuildingType::Wall: MeshToUse = Set->WallMesh; break;
+                    case EColonyBuildingType::Fence: MeshToUse = Set->FenceMesh; break;
+                    case EColonyBuildingType::Column: MeshToUse = Set->ColumnMesh; break;
+                    case EColonyBuildingType::Door: MeshToUse = Set->DoorMesh; break;
+                    case EColonyBuildingType::Floor: MeshToUse = Set->FloorMesh; break;
+                    case EColonyBuildingType::Bridge: MeshToUse = Set->BridgeMesh; break;
+                    default: MeshToUse = Set->WallMesh; break;
+                }
+            }
+        }
+    }
+    if (!MeshToUse) MeshToUse = DefaultCubeMesh;
+
+    FString Name = FString::Printf(TEXT("HISM_Bld_%d"), Key);
+    UHierarchicalInstancedStaticMeshComponent* HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, *Name);
+    HISM->RegisterComponent();
+    HISM->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+    HISM->SetStaticMesh(MeshToUse);
+    
+    if (DefaultMaterial) HISM->SetMaterial(0, DefaultMaterial);
+
+    BuildingHISMComponents.Add(Key, HISM);
+    return HISM;
+}
+
+void AColonyWorldRenderer::SetTreeCustomData(UHierarchicalInstancedStaticMeshComponent* HISM, int32 InstanceIndex, float ShakeAmount)
+{
+    if (!HISM) return;
+    if (HISM->NumCustomDataFloats < 1) HISM->NumCustomDataFloats = 1;
+    int32 ExpectedSize = HISM->GetInstanceCount() * HISM->NumCustomDataFloats;
+    
+    if (HISM->PerInstanceSMCustomData.Num() != ExpectedSize)
+    {
+        HISM->PerInstanceSMCustomData.SetNumZeroed(ExpectedSize);
+    }
+
+    int32 DataIndex = InstanceIndex * HISM->NumCustomDataFloats;
+    if (HISM->PerInstanceSMCustomData.IsValidIndex(DataIndex))
+    {
+        HISM->PerInstanceSMCustomData[DataIndex] = ShakeAmount;
+        HISM->MarkRenderStateDirty();
+    }
+}
+
+void AColonyWorldRenderer::RenderWorld(const TArray<FColonyTileData>& WorldData, UColonyThemeBase* InTheme)
+{
+    CurrentTheme = InTheme;
+    ClearInstances();
+    ShakingTrees.Empty();
+
+    if (!GridManagerRef)
+    {
+        if (UColonyWorldSubsystem* WS = GetWorld()->GetSubsystem<UColonyWorldSubsystem>())
+            GridManagerRef = WS->GetGridManager();
+    }
+
+    if (!TreeRegistry)
+    {
+        TreeRegistry = Cast<UColonyTreeDefinition>(StaticLoadObject(UColonyTreeDefinition::StaticClass(), nullptr, TEXT("/Game/Data/Definitions/DA_TreeDefinition")));
+    }
+
+    if (!BuildingRegistry)
+    {
+         BuildingRegistry = Cast<UColonyBuildingDefinition>(StaticLoadObject(UColonyBuildingDefinition::StaticClass(), nullptr, TEXT("/Game/Data/Definitions/DA_BuildingDefinition")));
+    }
+    
+    const int32 BaseSeed = 999; 
+    PendingInstances.Empty();
+
+    TMap<EColonyBiome, FBiomeSpawnState> SpawnStates;
+    FRandomStream StateStream(BaseSeed + 777);
+
+	for (const FColonyTileData& Tile : WorldData)
+	{
+		FVector Location = FColonyMathLibrary::GridToWorld(Tile.Coordinates, Tile.HeightValue);
+        Location.X *= 0.5f;
+        Location.Y *= 0.5f;
+        if (Tile.BiomeType == EColonyBiome::Water || Tile.BiomeType == EColonyBiome::DeepWater)
+        {
+            Location.Z -= 0.001f;
+        }
+
+        bool bIsGapZone = false;
+        if (Tile.ResourceType == EColonyResourceType::Wood)
+        {
+            FBiomeSpawnState& State = SpawnStates.FindOrAdd(Tile.BiomeType);
+            if (State.RemainingTiles <= 0)
+            {
+                State.bIsSpawning = !State.bIsSpawning;
+                if (State.bIsSpawning)
+                {
+                    switch (Tile.BiomeType)
+                    {
+                         case EColonyBiome::Jungle:  State.RemainingTiles = StateStream.RandRange(30, 70); break;
+                         case EColonyBiome::Forest:  State.RemainingTiles = StateStream.RandRange(30, 60); break;
+                         case EColonyBiome::Savanna: State.RemainingTiles = StateStream.RandRange(10, 20); break;
+                         case EColonyBiome::Tundra:  State.RemainingTiles = StateStream.RandRange(10, 20); break; 
+                         case EColonyBiome::Swamp:   State.RemainingTiles = StateStream.RandRange(30, 60); break;
+                         default:                    State.RemainingTiles = StateStream.RandRange(10, 20); break;
+                    }
+                }
+                else
+                {
+                    switch (Tile.BiomeType)
+                    {
+                         case EColonyBiome::Jungle:  State.RemainingTiles = StateStream.RandRange(10, 30); break;
+                         case EColonyBiome::Forest:  State.RemainingTiles = StateStream.RandRange(20, 35); break;
+                         case EColonyBiome::Savanna: State.RemainingTiles = StateStream.RandRange(30, 40); break;
+                         case EColonyBiome::Tundra:  State.RemainingTiles = StateStream.RandRange(40, 50); break;
+                         case EColonyBiome::Swamp:   State.RemainingTiles = StateStream.RandRange(40, 50); break;
+                         default:                    State.RemainingTiles = StateStream.RandRange(5, 10); break;
+                    }
+                }
+            }
+            State.RemainingTiles--;
+            if (!State.bIsSpawning) bIsGapZone = true;
+        }
+
+		FRandomStream TileStream(BaseSeed + Tile.Coordinates.X * 73 + Tile.Coordinates.Y * 19);
+        EColonyBiome RenderBiome = (Tile.BiomeType == EColonyBiome::DeepWater) ? EColonyBiome::Water : Tile.BiomeType;
+        uint8 FloorVariant = bIsGapZone ? 1 : 0;
+        UHierarchicalInstancedStaticMeshComponent* FloorHISM = GetOrCreateBiomeHISM(RenderBiome, FloorVariant);
+		if (FloorHISM)
+		{
+            FVector FloorLoc = Location;
+            FloorLoc.Z -= 500.0f;
+            AddInstanceToBatch(FloorHISM, FTransform(FRotator::ZeroRotator, FloorLoc, FVector(0.995f, 0.995f, 10.0f)));
+        }
+
+        if (Tile.BiomeType == EColonyBiome::Mountain)
+        {
+            EColonyRockType RockType = EColonyRockType::Granite;
+            if (CurrentTheme) RockType = CurrentTheme->GetRockType(Tile.Coordinates.X, Tile.Coordinates.Y, BaseSeed);
+            UHierarchicalInstancedStaticMeshComponent* RockHISM = GetOrCreateRockHISM(RockType);
+            if (RockHISM)
+            {
+                float ScaleZ = TileStream.FRandRange(1.5f, 3.5f);
+                FVector RockLoc = Location;
+                RockLoc.Z += (50.0f * ScaleZ); 
+                FRotator RockRot(0, TileStream.RandRange(0, 3) * 90.0f, 0);
+                AddInstanceToBatch(RockHISM, FTransform(RockRot, RockLoc, FVector(0.9f, 0.9f, ScaleZ)));
+            }
+        }
+
+        if (Tile.ResourceType == EColonyResourceType::Wood && !bIsGapZone)
+        {
+            UHierarchicalInstancedStaticMeshComponent* TreeHISM = GetOrCreateTreeHISM(Tile.ResourceVariant);
+            if (TreeHISM)
+            {
+                int32 MinTrees = 1;
+                int32 MaxTrees = 3;
+                switch (Tile.BiomeType)
+                {
+                    case EColonyBiome::Jungle:  MinTrees = 6; MaxTrees = 10; break; 
+                    case EColonyBiome::Forest:  MinTrees = 3; MaxTrees = 8; break;
+                    case EColonyBiome::Swamp:   MinTrees = 3; MaxTrees = 8; break;  
+                    case EColonyBiome::Grass:   MinTrees = 2; MaxTrees = 6; break;  
+                    case EColonyBiome::Tundra:  MinTrees = 1; MaxTrees = 2;  break; 
+                    case EColonyBiome::Savanna: MinTrees = 1; MaxTrees = 3;  break; 
+                    default: MinTrees = 1; MaxTrees = 3;  break;
+                }
+                float DensityNoise = FColonyMathLibrary::GetNoise2D(Tile.Coordinates.X, Tile.Coordinates.Y, BaseSeed + 543, 0.15f);
+                float Density01 = (DensityNoise + 1.0f) * 0.5f;
+                int32 TreeCount = FMath::Lerp(MinTrees, MaxTrees, Density01);
+                for (int32 i = 0; i < TreeCount; ++i)
+                {
+                    float Scale = TileStream.FRandRange(0.8f, 1.3f);
+                    FVector Offset(TileStream.FRandRange(-45.0f, 45.0f), TileStream.FRandRange(-45.0f, 45.0f), 0.0f);
+                    Offset.Z -= 0.2f * Scale;
+                    FRotator Rot(0, TileStream.FRandRange(0, 360), 0);
+                    if (GridManagerRef) GridManagerRef->RegisterTree(Tile.Coordinates, Tile.ResourceVariant, Offset);
+                    
+                    AddInstanceToBatch(TreeHISM, FTransform(Rot, Location + Offset, FVector(Scale)));
+                }
+            }
+        }
+	}
+    FlushPendingInstances();
+}
+
+void AColonyWorldRenderer::AddInstanceToBatch(UHierarchicalInstancedStaticMeshComponent* HISM, const FTransform& Transform)
+{
+    if (!HISM) return;
+    PendingInstances.FindOrAdd(HISM).Add(Transform);
+}
+
+void AColonyWorldRenderer::FlushPendingInstances()
+{
+    for (auto& Pair : PendingInstances)
+    {
+        if (Pair.Key && Pair.Value.Num() > 0) 
+        {
+            Pair.Key->AddInstances(Pair.Value, false);
+            Pair.Key->UpdateBounds();
+        }
+    }
+    PendingInstances.Empty();
+}
+
+void AColonyWorldRenderer::ClearInstances()
+{
+	for (auto& Pair : BiomeHISMComponents) if (Pair.Value) Pair.Value->ClearInstances();
+    for (auto& Pair : ResourceHISMComponents) if (Pair.Value) Pair.Value->ClearInstances();
+    for (auto& Pair : TreeMeshHISM) if (Pair.Value) Pair.Value->ClearInstances();
+    for (auto& Pair : RockHISMComponents) if (Pair.Value) Pair.Value->ClearInstances();
+    for (auto& Pair : BuildingHISMComponents) if (Pair.Value) Pair.Value->ClearInstances();
+}
+
+void AColonyWorldRenderer::DisableLightingOnComponent(UHierarchicalInstancedStaticMeshComponent* Comp)
+{
+    if (!Comp) return;
+    Comp->SetCastShadow(false);
+    Comp->bCastDynamicShadow = false;
+    Comp->bCastStaticShadow = false;
+    Comp->bAffectDistanceFieldLighting = false;
+    Comp->SetCullDistances(0, 0);
+}
+
+UHierarchicalInstancedStaticMeshComponent* AColonyWorldRenderer::GetOrCreateTreeHISM(int32 TreeID)
+{
+    if (TreeMeshHISM.Contains(TreeID)) return TreeMeshHISM[TreeID];
+    UStaticMesh* Mesh = TreeRegistry ? TreeRegistry->GetMeshForID(TreeID) : nullptr;
+    if (!Mesh) Mesh = DefaultCubeMesh;
+    FString Name = FString::Printf(TEXT("HISM_TreeID_%d"), TreeID);
+    UHierarchicalInstancedStaticMeshComponent* HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, FName(*Name));
+    HISM->RegisterComponent();
+    HISM->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+    HISM->SetStaticMesh(Mesh);
+    HISM->NumCustomDataFloats = 1; 
+    TreeMeshHISM.Add(TreeID, HISM);
+    DisableLightingOnComponent(HISM);
+    return HISM;
+}
+
+UHierarchicalInstancedStaticMeshComponent* AColonyWorldRenderer::GetOrCreateBiomeHISM(EColonyBiome Biome, uint8 Variant)
+{
+    int32 Key = (int32)Biome * 10 + Variant;
+    if (BiomeHISMComponents.Contains(Key)) return BiomeHISMComponents[Key];
+    FString Name = FString::Printf(TEXT("HISM_Biome_%d_Var_%d"), (int32)Biome, Variant);
+    UHierarchicalInstancedStaticMeshComponent* HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, FName(*Name));
+    HISM->RegisterComponent(); 
+    HISM->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+    HISM->SetStaticMesh(DefaultCubeMesh);
+    if (DefaultMaterial) {
+        UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(DefaultMaterial, HISM);
+        if (DynMat) {
+            FLinearColor BaseColor = CurrentTheme ? CurrentTheme->GetBiomeColor(Biome) : FLinearColor::Gray;
+            if (Variant == 1) {
+                BaseColor.R = FMath::Clamp(BaseColor.R * 1.15f, 0.0f, 1.0f);
+                BaseColor.G = FMath::Clamp(BaseColor.G * 1.15f, 0.0f, 1.0f);
+                BaseColor.B = FMath::Clamp(BaseColor.B * 1.15f, 0.0f, 1.0f);
+            }
+            DynMat->SetVectorParameterValue(FName("Color"), BaseColor);
+            DynMat->SetVectorParameterValue(FName("BaseColor"), BaseColor); 
+            HISM->SetMaterial(0, DynMat);
+        }
+    }
+    
+    // [FIX] Enable Collision for Raycasting
+    HISM->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    HISM->SetCollisionResponseToAllChannels(ECR_Block);
+    
+    BiomeHISMComponents.Add(Key, HISM);
+    DisableLightingOnComponent(HISM);
+    return HISM;
+}
+
+UHierarchicalInstancedStaticMeshComponent* AColonyWorldRenderer::GetOrCreateRockHISM(EColonyRockType RockType)
+{
+    if (RockHISMComponents.Contains(RockType)) return RockHISMComponents[RockType];
+    FString Name = FString::Printf(TEXT("HISM_Rock_%d"), (int32)RockType);
+    UHierarchicalInstancedStaticMeshComponent* HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, FName(*Name));
+    HISM->RegisterComponent();
+    HISM->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+    HISM->SetStaticMesh(DefaultCubeMesh);
+    if (DefaultMaterial) {
+        UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(DefaultMaterial, HISM);
+        if (DynMat) {
+            FLinearColor RockColor = FLinearColor::Gray;
+            switch(RockType) {
+                 case EColonyRockType::Marble: RockColor = FLinearColor(0.92f, 0.92f, 0.90f); break; 
+                 case EColonyRockType::Granite: RockColor = FLinearColor(0.60f, 0.50f, 0.50f); break; 
+                 case EColonyRockType::Limestone: RockColor = FLinearColor(0.75f, 0.72f, 0.65f); break;
+                 case EColonyRockType::Sandstone: RockColor = FLinearColor(0.70f, 0.50f, 0.35f); break; 
+                 case EColonyRockType::Slate: RockColor = FLinearColor(0.25f, 0.25f, 0.28f); break;
+                 case EColonyRockType::Steel: RockColor = FLinearColor(0.45f, 0.45f, 0.50f); break;
+                 case EColonyRockType::Plasteel: RockColor = FLinearColor(0.20f, 0.80f, 0.90f); break;
+                 case EColonyRockType::Uranium: RockColor = FLinearColor(0.10f, 0.15f, 0.05f); break;
+                 case EColonyRockType::Gold: RockColor = FLinearColor(1.0f, 0.85f, 0.0f); break;
+                 case EColonyRockType::Silver: RockColor = FLinearColor(0.90f, 0.90f, 1.0f); break;
+                 case EColonyRockType::Jade: RockColor = FLinearColor(0.20f, 0.75f, 0.35f); break;
+                 default: RockColor = FLinearColor::Gray; break;
+            }
+            DynMat->SetVectorParameterValue(FName("Color"), RockColor); 
+            DynMat->SetVectorParameterValue(FName("BaseColor"), RockColor); 
+            HISM->SetMaterial(0, DynMat);
+        }
+    }
+    DisableLightingOnComponent(HISM);
+    RockHISMComponents.Add(RockType, HISM);
+    return HISM;
+}
+
+UHierarchicalInstancedStaticMeshComponent* AColonyWorldRenderer::GetOrCreateResourceHISM(EColonyResourceType Resource, uint8 Variant)
+{
+    int32 Key = (int32)Resource * 100 + Variant;
+    if (ResourceHISMComponents.Contains(Key)) return ResourceHISMComponents[Key];
+    UHierarchicalInstancedStaticMeshComponent* HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, *FString::Printf(TEXT("HISM_Res_%d"), Key));
+    HISM->RegisterComponent();
+    HISM->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+    HISM->SetStaticMesh(DefaultCubeMesh);
+    ResourceHISMComponents.Add(Key, HISM);
+    DisableLightingOnComponent(HISM);
+    return HISM;
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Systems/WorldSystem/ColonyGridManager.cpp">
+<![CDATA[
+#include "Systems/WorldSystem/ColonyGridManager.h"
+#include "Core/Types/ColonyEnums.h"
+#include "Systems/WorldSystem/ColonyWorldSubsystem.h"
+#include "Actors/Rendering/ColonyWorldRenderer.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
+
+void UColonyGridManager::InitializeGrid(const TArray<FColonyTileData>& WorldData, int32 InMapSize, UColonyThemeBase* Theme, int32 Seed)
+{
+    MapSize = InMapSize;
+    GridMap.Empty();
+    TreeMap.Empty();
+    RockMap.Empty();
+    Buildings.Empty();
+    TileToBuildingID.Empty();
+    ReservedTrees.Empty();
+    RockReservationCounts.Empty();
+    NextBuildingID = 1;
+
+    for (const FColonyTileData& Tile : WorldData)
+    {
+        int32 Hash = GetHash(Tile.Coordinates);
+        GridMap.Add(Hash, Tile);
+
+        if (Tile.BiomeType == EColonyBiome::Mountain)
+        {
+            FColonyResourceInstance RockInst;
+            EColonyRockType RockType = EColonyRockType::Granite;
+            if (Theme)
+            {
+                RockType = Theme->GetRockType(Tile.Coordinates.X, Tile.Coordinates.Y, Seed);
+            }
+            RockInst.TypeID = (uint8)RockType; 
+            RockInst.Offset = FVector::ZeroVector; 
+            RockMap.Add(Hash, RockInst);
+        }
+    }
+}
+
+void UColonyGridManager::RegisterTree(const FIntVector2& Coords, uint8 TypeID, const FVector& Offset)
+{
+    int32 Hash = GetHash(Coords);
+    FColonyResourceInstance Instance;
+    Instance.TypeID = TypeID;
+    Instance.Offset = Offset;
+    TreeMap.Add(Hash, Instance);
+}
+
+bool UColonyGridManager::GetTileData(const FIntVector2& Coords, FColonyTileData& OutData) const
+{
+    const FColonyTileData* Found = GridMap.Find(GetHash(Coords));
+    if (Found) { OutData = *Found; return true; }
+    return false;
+}
+
+void UColonyGridManager::UpdateTileZ(const FIntVector2& Coords, float NewZ)
+{
+    FColonyTileData* Found = GridMap.Find(GetHash(Coords));
+    if (Found) { Found->WorldSurfaceZ = NewZ; }
+}
+
+bool UColonyGridManager::IsWalkable(const FIntVector2& Coords) const
+{
+    const FColonyTileData* Found = GridMap.Find(GetHash(Coords));
+    if (!Found) return false;
+    return Found->BiomeType != EColonyBiome::DeepWater && Found->BiomeType != EColonyBiome::Water && Found->BiomeType != EColonyBiome::Mountain;
+}
+
+FIntVector2 UColonyGridManager::WorldToGrid(const FVector& WorldPos) const
+{
+    const float VisualTileSize = 100.0f;
+    int32 X = FMath::RoundToInt(WorldPos.X / VisualTileSize);
+    int32 Y = FMath::RoundToInt(WorldPos.Y / VisualTileSize);
+    return FIntVector2(FMath::Clamp(X, 0, MapSize - 1), FMath::Clamp(Y, 0, MapSize - 1));
+}
+
+float UColonyGridManager::GetSurfaceZ(const FVector& WorldPos) const
+{
+    FIntVector2 Coords = WorldToGrid(WorldPos);
+    const FColonyTileData* Found = GridMap.Find(GetHash(Coords));
+    return Found ? Found->WorldSurfaceZ : 0.0f;
+}
+
+FVector UColonyGridManager::GetWorldLocationFromGrid(const FIntVector2& Coords) const
+{
+    return FVector(Coords.X * TileSize, Coords.Y * TileSize, 0.0f);
+}
+
+bool UColonyGridManager::GetTreeVisualLocation(const FIntVector2& Coords, FVector& OutLocation) const
+{
+    const FColonyResourceInstance* Found = TreeMap.Find(GetHash(Coords));
+    if (Found)
+    {
+        FVector BasePos = FVector(Coords.X * 100.0f, Coords.Y * 100.0f, 0.0f);
+        OutLocation = BasePos + Found->Offset;
+        return true;
+    }
+    return false;
+}
+
+bool UColonyGridManager::GetRockVisualLocation(const FIntVector2& Coords, FVector& OutLocation) const
+{
+    const FColonyResourceInstance* Found = RockMap.Find(GetHash(Coords));
+    if (Found)
+    {
+        FVector BasePos = FVector(Coords.X * 100.0f, Coords.Y * 100.0f, 0.0f);
+        OutLocation = BasePos; 
+        return true;
+    }
+    return false;
+}
+
+bool UColonyGridManager::GetRockTypeAt(const FIntVector2& Coords, uint8& OutType) const
+{
+    if (const FColonyResourceInstance* Found = RockMap.Find(GetHash(Coords)))
+    {
+        OutType = Found->TypeID;
+        return true;
+    }
+    return false;
+}
+
+bool UColonyGridManager::HasRockAt(const FIntVector2& Coords) const
+{
+    return RockMap.Contains(GetHash(Coords));
+}
+
+bool UColonyGridManager::IsRockExposed(const FIntVector2& Coords) const
+{
+    FIntVector2 Offsets[] = { {1,0}, {-1,0}, {0,1}, {0,-1} };
+    for (const auto& Off : Offsets)
+    {
+        FIntVector2 Neighbor = Coords + Off;
+        if (IsWalkable(Neighbor)) return true;
+    }
+    return false;
+}
+
+// [RESTORED] Building Logic
+bool UColonyGridManager::CanBuildAt(const FIntVector2& Origin, const FIntVector2& Size) const
+{
+    for (int32 x = 0; x < Size.X; x++)
+    {
+        for (int32 y = 0; y < Size.Y; y++)
+        {
+            FIntVector2 Current = Origin + FIntVector2(x, y);
+            
+            if (Current.X < 0 || Current.X >= MapSize || Current.Y < 0 || Current.Y >= MapSize) return false;
+
+            int32 Hash = GetHash(Current);
+            if (RockMap.Contains(Hash)) return false;
+            if (TreeMap.Contains(Hash)) return false;
+            if (TileToBuildingID.Contains(Hash)) return false;
+            if (!IsWalkable(Current)) return false;
+        }
+    }
+    return true;
+}
+
+int32 UColonyGridManager::RegisterBuilding(const FIntVector2& Origin, const FIntVector2& Size, EColonyBuildingMaterial Material)
+{
+    int32 ID = NextBuildingID++;
+    
+    FColonyBuildingInstance NewBuilding;
+    NewBuilding.BuildingID = ID;
+    NewBuilding.Origin = Origin;
+    NewBuilding.Size = Size;
+    NewBuilding.Material = Material;
+    NewBuilding.Progress = 0.0f;
+    NewBuilding.CurrentStage = EColonyBuildingStage::Foundation;
+
+    Buildings.Add(ID, NewBuilding);
+
+    for (int32 x = 0; x < Size.X; x++)
+    {
+        for (int32 y = 0; y < Size.Y; y++)
+        {
+            FIntVector2 Current = Origin + FIntVector2(x, y);
+            TileToBuildingID.Add(GetHash(Current), ID);
+        }
+    }
+
+    return ID;
+}
+
+int32 UColonyGridManager::GetBuildingIDAt(const FIntVector2& Coords) const
+{
+    return TileToBuildingID.FindRef(GetHash(Coords));
+}
+
+FColonyBuildingInstance* UColonyGridManager::GetBuildingMutable(int32 BuildingID)
+{
+    return Buildings.Find(BuildingID);
+}
+
+bool UColonyGridManager::FindNearestTree(const FVector& WorldPos, FIntVector2& OutCoords) const
+{
+    if (TreeMap.Num() == 0) return false;
+    FIntVector2 MyGridPos = WorldToGrid(WorldPos);
+    int32 ClosestHash = -1;
+    float MinDistSq = MAX_flt;
+
+    for (const auto& Elem : TreeMap)
+    {
+        int32 Hash = Elem.Key;
+        if (ReservedTrees.Contains(Hash)) continue;
+        int32 X = Hash / 10000;
+        int32 Y = Hash % 10000;
+        float DistSq = FMath::Square((float)(X - MyGridPos.X)) + FMath::Square((float)(Y - MyGridPos.Y));
+        if (DistSq < MinDistSq) { MinDistSq = DistSq; ClosestHash = Hash; }
+    }
+
+    if (ClosestHash != -1)
+    {
+        OutCoords.X = ClosestHash / 10000;
+        OutCoords.Y = ClosestHash % 10000;
+        return true;
+    }
+    return false;
+}
+
+bool UColonyGridManager::FindNearestRock(const FVector& WorldPos, FIntVector2& OutCoords) const
+{
+    if (RockMap.Num() == 0) return false;
+    FIntVector2 MyGridPos = WorldToGrid(WorldPos);
+    int32 ClosestHash = -1;
+    float MinDistSq = MAX_flt;
+
+    for (const auto& Elem : RockMap)
+    {
+        int32 Hash = Elem.Key;
+        int32 CurrentReservations = RockReservationCounts.FindRef(Hash);
+        if (CurrentReservations >= MaxMinersPerRock) continue;
+
+        int32 X = Hash / 10000;
+        int32 Y = Hash % 10000;
+        if (!IsRockExposed(FIntVector2(X, Y))) continue;
+
+        float DistSq = FMath::Square((float)(X - MyGridPos.X)) + FMath::Square((float)(Y - MyGridPos.Y));
+        if (DistSq < MinDistSq) { MinDistSq = DistSq; ClosestHash = Hash; }
+    }
+
+    if (ClosestHash != -1)
+    {
+        OutCoords.X = ClosestHash / 10000;
+        OutCoords.Y = ClosestHash % 10000;
+        return true;
+    }
+    return false;
+}
+
+void UColonyGridManager::ReserveTree(const FIntVector2& Coords)
+{
+    int32 Hash = GetHash(Coords);
+    if (TreeMap.Contains(Hash)) { ReservedTrees.Add(Hash); }
+}
+
+void UColonyGridManager::ReserveRock(const FIntVector2& Coords)
+{
+    int32 Hash = GetHash(Coords);
+    if (RockMap.Contains(Hash)) 
+    { 
+        RockReservationCounts.FindOrAdd(Hash)++; 
+    }
+}
+
+void UColonyGridManager::UnreserveRock(const FIntVector2& Coords)
+{
+    int32 Hash = GetHash(Coords);
+    if (int32* Count = RockReservationCounts.Find(Hash))
+    {
+        (*Count)--;
+        if (*Count <= 0) RockReservationCounts.Remove(Hash);
+    }
+}
+
+void UColonyGridManager::RemoveTreeAt(const FIntVector2& Coords)
+{
+    int32 Hash = GetHash(Coords);
+    ReservedTrees.Remove(Hash);
+    if (TreeMap.Contains(Hash))
+    {
+        if (UWorld* World = GetWorld())
+        {
+            if (UColonyWorldSubsystem* WS = World->GetSubsystem<UColonyWorldSubsystem>())
+            {
+                if (AColonyWorldRenderer* Renderer = WS->GetWorldRenderer())
+                {
+                    Renderer->RemoveTreeVisualAt(Coords);
+                }
+            }
+        }
+        TreeMap.Remove(Hash);
+        if (FColonyTileData* Tile = GridMap.Find(Hash))
+        {
+            Tile->ResourceType = EColonyResourceType::None;
+            Tile->ResourceVariant = 0;
+        }
+    }
+}
+
+void UColonyGridManager::RemoveRockAt(const FIntVector2& Coords)
+{
+    int32 Hash = GetHash(Coords);
+    RockReservationCounts.Remove(Hash);
+
+    if (RockMap.Contains(Hash))
+    {
+        if (UWorld* World = GetWorld())
+        {
+            if (UColonyWorldSubsystem* WS = World->GetSubsystem<UColonyWorldSubsystem>())
+            {
+                if (AColonyWorldRenderer* Renderer = WS->GetWorldRenderer())
+                {
+                    Renderer->RemoveRockVisualAt(Coords);
+                }
+            }
+        }
+
+        RockMap.Remove(Hash);
+        if (FColonyTileData* Tile = GridMap.Find(Hash))
+        {
+            Tile->BiomeType = EColonyBiome::Grass;
+            Tile->HeightValue = 1.0f;
+            
+            if (UWorld* World = GetWorld())
+            {
+                FVector BasePos = FVector(Coords.X * 100.0f, Coords.Y * 100.0f, 0.0f);
+                FVector TraceStart = BasePos; TraceStart.Z = 5000.0f;
+                FVector TraceEnd = BasePos; TraceEnd.Z = -1000.0f;
+                FHitResult Hit;
+                FCollisionQueryParams Params;
+                Params.bTraceComplex = true;
+                if (World->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_WorldStatic, Params))
+                {
+                    Tile->WorldSurfaceZ = Hit.ImpactPoint.Z;
+                }
+                else
+                {
+                    Tile->WorldSurfaceZ = 100.0f;
+                }
+            }
+        }
+    }
+}
+
+bool UColonyGridManager::GetTreeTypeAt(const FIntVector2& Coords, uint8& OutType) const
+{
+    if (const FColonyResourceInstance* Found = TreeMap.Find(GetHash(Coords))) { OutType = Found->TypeID; return true; }
+    return false;
+}
+
+FIntVector2 UColonyGridManager::GetRandomWalkableLocation() const
+{
+    for (int32 i = 0; i < 100; ++i)
+    {
+        FIntVector2 Coords(FMath::RandRange(0, MapSize - 1), FMath::RandRange(0, MapSize - 1));
+        if (IsWalkable(Coords)) return Coords;
+    }
+    return FIntVector2::ZeroValue;
+}
+
+TArray<FIntVector2> UColonyGridManager::GetWalkableNeighbors(const FIntVector2& Center) const
+{
+    TArray<FIntVector2> Neighbors;
+    FIntVector2 Offsets[] = { {1,0}, {-1,0}, {0,1}, {0,-1} };
+    for (const FIntVector2& Off : Offsets) { if (IsWalkable(Center + Off)) Neighbors.Add(Center + Off); }
+    return Neighbors;
+}
+
+FVector UColonyGridManager::ClampToMapBounds(const FVector& WorldPos) const
+{
+    float MaxVal = (MapSize - 1) * 100.0f;
+    float Margin = 100.0f;
+    return FVector(FMath::Clamp(WorldPos.X, -Margin, MaxVal + Margin), FMath::Clamp(WorldPos.Y, -Margin, MaxVal + Margin), WorldPos.Z);
+}
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Tools/ColonyBuildingBaker.cpp">
+<![CDATA[
+#include "Tools/ColonyBuildingBaker.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+#if WITH_EDITOR
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
+#include "StaticMeshOperations.h"
+#include "Engine/StaticMesh.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "ContentBrowserModule.h"
+#include "IContentBrowserSingleton.h"
+#include "UObject/SavePackage.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+
+// --- LOCAL MESH BUILDER ---
+struct FBuildingMeshBuilder
+{
+    struct FVertexData
+    {
+        FVector3f Position;
+        FVector3f Normal;
+        FVector3f TangentX;
+        FVector4f Color;
+        FVector2f UV;
+    };
+
+    TArray<FVertexData> Vertices;
+    TArray<uint32> Indices;
+    FLinearColor CurrentColor = FLinearColor::White;
+
+    void AddTriangle(const FVertexData& V0, const FVertexData& V1, const FVertexData& V2)
+    {
+        FVector3f Edge1 = V1.Position - V0.Position;
+        FVector3f Edge2 = V2.Position - V0.Position;
+        FVector3f FaceNormal = (Edge1 ^ Edge2).GetSafeNormal();
+        FVector3f Tangent = Edge1.GetSafeNormal();
+        if (Tangent.IsZero()) Tangent = FVector3f(1,0,0);
+
+        auto MakeV = [&](const FVertexData& InV) { 
+            FVertexData V = InV;
+            V.Normal = FaceNormal; 
+            V.TangentX = Tangent; 
+            V.Color = FVector4f(CurrentColor.R, CurrentColor.G, CurrentColor.B, 1.0f);
+            return V; 
+        };
+
+        uint32 Base = Vertices.Num();
+        Vertices.Add(MakeV(V0)); Vertices.Add(MakeV(V1)); Vertices.Add(MakeV(V2));
+        Indices.Add(Base); Indices.Add(Base + 1); Indices.Add(Base + 2);
+    }
+
+    void AddQuad(const FVertexData& V0, const FVertexData& V1, const FVertexData& V2, const FVertexData& V3)
+    {
+        AddTriangle(V0, V1, V2);
+        AddTriangle(V0, V2, V3);
+    }
+
+    // Append Simple Box Primitive
+    void AppendBox(float SizeX, float SizeY, float SizeZ, const FTransform& Transform)
+    {
+        FVector3f E(SizeX*0.5f, SizeY*0.5f, SizeZ*0.5f);
+        FVector3f P[8] = {{-E.X,-E.Y,-E.Z}, { E.X,-E.Y,-E.Z}, { E.X, E.Y,-E.Z}, {-E.X, E.Y,-E.Z}, 
+                          {-E.X,-E.Y, E.Z}, { E.X,-E.Y, E.Z}, { E.X, E.Y, E.Z}, {-E.X, E.Y, E.Z}};
+        auto Trans = [&](FVector3f Pos) { return (FVector3f)Transform.TransformPosition((FVector)Pos); };
+        
+        // Simple UV mapping logic
+        auto Face = [&](int a, int b, int c, int d) {
+            FVertexData V0, V1, V2, V3;
+            V0.Position = Trans(P[a]); V1.Position = Trans(P[b]);
+            V2.Position = Trans(P[c]); V3.Position = Trans(P[d]);
+            V0.UV = FVector2f(0,0); V1.UV = FVector2f(1,0); V2.UV = FVector2f(1,1); V3.UV = FVector2f(0,1);
+            AddQuad(V0, V1, V2, V3);
+        };
+        Face(0, 1, 2, 3); Face(4, 5, 6, 7); // Bottom, Top
+        Face(0, 4, 7, 3); // Left
+        Face(1, 5, 4, 0); // Front
+        Face(2, 6, 5, 1); // Right
+        Face(3, 7, 6, 2); // Back
+    }
+
+    // Append Simple Cylinder Primitive
+    void AppendCylinder(float Radius, float Height, const FTransform& Transform, int32 Segments = 12)
+    {
+        float HalfHeight = Height * 0.5f;
+        float AngleStep = 2.0f * PI / Segments;
+        auto Trans = [&](FVector3f P) { return (FVector3f)Transform.TransformPosition((FVector)P); };
+
+        for (int32 i = 0; i < Segments; i++)
+        {
+            float A0 = i * AngleStep;
+            float A1 = (i + 1) * AngleStep;
+            FVector3f B0(FMath::Cos(A0)*Radius, FMath::Sin(A0)*Radius, -HalfHeight);
+            FVector3f B1(FMath::Cos(A1)*Radius, FMath::Sin(A1)*Radius, -HalfHeight);
+            FVector3f T0(FMath::Cos(A0)*Radius, FMath::Sin(A0)*Radius, HalfHeight);
+            FVector3f T1(FMath::Cos(A1)*Radius, FMath::Sin(A1)*Radius, HalfHeight);
+
+            FVertexData V_B0, V_B1, V_T1, V_T0;
+            V_B0.Position = Trans(B0); V_B1.Position = Trans(B1);
+            V_T1.Position = Trans(T1); V_T0.Position = Trans(T0);
+            AddQuad(V_B0, V_B1, V_T1, V_T0);
+            
+            // Top Cap
+            FVertexData C_Top; C_Top.Position = Trans(FVector3f(0,0,HalfHeight));
+            AddTriangle(C_Top, V_T0, V_T1);
+        }
+    }
+};
+#endif
+
+AColonyBuildingBaker::AColonyBuildingBaker()
+{
+    PrimaryActorTick.bCanEverTick = false;
+    RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> MatFinder(TEXT("/Game/GeneratedItems/M_ItemColor.M_ItemColor"));
+    if (MatFinder.Succeeded()) BaseMaterial = MatFinder.Object;
+    else {
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> DefMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+        if (DefMat.Succeeded()) BaseMaterial = DefMat.Object;
+    }
+}
+
+#if WITH_EDITOR
+bool AColonyBuildingBaker::IsCombinationValid(EColonyBuildingType Type, EColonyBuildingMaterial Mat)
+{
+    // [LOGIC] Ограничения материалов для типов построек
+    
+    // 1. Стены, Заборы, Колонны, Двери - должны быть твердыми
+    if (Type == EColonyBuildingType::Wall || 
+        Type == EColonyBuildingType::Fence || 
+        Type == EColonyBuildingType::Column || 
+        Type == EColonyBuildingType::Door)
+    {
+        if (Mat == EColonyBuildingMaterial::Cloth || Mat == EColonyBuildingMaterial::Straw)
+            return false;
+    }
+
+    // 2. Мосты - только прочные и дешевые материалы (без золотых мостов)
+    if (Type == EColonyBuildingType::Bridge)
+    {
+        if (Mat == EColonyBuildingMaterial::Cloth || Mat == EColonyBuildingMaterial::Straw ||
+            Mat == EColonyBuildingMaterial::Gold || Mat == EColonyBuildingMaterial::Silver ||
+            Mat == EColonyBuildingMaterial::Jade || Mat == EColonyBuildingMaterial::Uranium)
+            return false;
+    }
+
+    // 3. Полы - разрешено все (ковры, плитка, настил)
+    if (Type == EColonyBuildingType::Floor)
+    {
+        return true;
+    }
+
+    return true;
+}
+#endif
+
+void AColonyBuildingBaker::BakeAllBuildings()
+{
+#if WITH_EDITOR
+    FString DefPath = TEXT("/Game/Data/Definitions/DA_BuildingDefinition");
+    
+    UPackage* DAPackage = CreatePackage(*DefPath);
+    if (!DAPackage->IsFullyLoaded()) DAPackage->FullyLoad();
+
+    if (!TargetDefinition)
+    {
+        TargetDefinition = LoadObject<UColonyBuildingDefinition>(nullptr, *DefPath);
+        if (!TargetDefinition)
+        {
+            TargetDefinition = NewObject<UColonyBuildingDefinition>(DAPackage, "DA_BuildingDefinition", RF_Public | RF_Standalone);
+            FAssetRegistryModule::AssetCreated(TargetDefinition);
+        }
+    }
+
+    if (!TargetDefinition) return;
+    TargetDefinition->BuildingMeshes.Empty();
+
+    const UEnum* MatEnum = StaticEnum<EColonyBuildingMaterial>();
+    TArray<UObject*> CreatedAssets;
+    
+    int32 TotalTasks = MatEnum->NumEnums() * 8; 
+    FScopedSlowTask SlowTask(TotalTasks, FText::FromString("Baking Buildings..."));
+    SlowTask.MakeDialog();
+
+    FString ManifestText = FString::Printf(TEXT("=== COLONY BUILDING MANIFEST (VALIDATED) ===\nGenerated: %s\n\n"), *FDateTime::Now().ToString());
+
+    for (int32 i = 0; i < MatEnum->NumEnums() - 1; i++)
+    {
+        EColonyBuildingMaterial Mat = (EColonyBuildingMaterial)MatEnum->GetValueByIndex(i);
+        FColonyBuildingMeshSet MeshSet;
+        FString MatName = MatEnum->GetNameStringByValue((int64)Mat);
+        
+        ManifestText += FString::Printf(TEXT("[%s]\n"), *MatName);
+
+        // Helper Lambda with Validation
+        auto BakeAndAdd = [&](EColonyBuildingType Type, UStaticMesh*& TargetSlot, EColonyBuildingStage StageOverride = EColonyBuildingStage::Built)
+        {
+            SlowTask.EnterProgressFrame(1);
+            
+            // [CHECK] Пропускаем невалидные комбинации
+            if (!IsCombinationValid(Type, Mat))
+            {
+                // ManifestText += FString::Printf(TEXT("  - SKIP: Invalid Combination (%s)\n"), *StaticEnum<EColonyBuildingType>()->GetNameStringByValue((int64)Type));
+                return; 
+            }
+
+            TargetSlot = BakeBuildingMesh(Mat, Type, StageOverride);
+            if (TargetSlot) 
+            {
+                CreatedAssets.Add(TargetSlot);
+                ManifestText += FString::Printf(TEXT("  - OK: %s\n"), *TargetSlot->GetName());
+            }
+        };
+
+        // Foundation (Shared logic: If any structure is valid, Foundation is valid? 
+        // Or specific foundation per material? Let's assume Concrete foundation for everything? 
+        // No, we bake Foundation based on Material too)
+        
+        // Only bake foundation if at least Wall or Floor is valid
+        if (IsCombinationValid(EColonyBuildingType::Wall, Mat) || IsCombinationValid(EColonyBuildingType::Floor, Mat))
+        {
+             BakeAndAdd(EColonyBuildingType::Floor, MeshSet.FoundationMesh, EColonyBuildingStage::Foundation);
+        }
+        
+        // Only bake Framing if Wall is valid
+        if (IsCombinationValid(EColonyBuildingType::Wall, Mat))
+        {
+            BakeAndAdd(EColonyBuildingType::Wall, MeshSet.FramingMesh, EColonyBuildingStage::Framing);
+        }
+
+        BakeAndAdd(EColonyBuildingType::Wall, MeshSet.WallMesh);
+        BakeAndAdd(EColonyBuildingType::Fence, MeshSet.FenceMesh);
+        BakeAndAdd(EColonyBuildingType::Column, MeshSet.ColumnMesh);
+        BakeAndAdd(EColonyBuildingType::Door, MeshSet.DoorMesh);
+        BakeAndAdd(EColonyBuildingType::Floor, MeshSet.FloorMesh);
+        BakeAndAdd(EColonyBuildingType::Bridge, MeshSet.BridgeMesh);
+        
+        TargetDefinition->BuildingMeshes.Add(Mat, MeshSet);
+    }
+
+    if (CreatedAssets.Num() > 0)
+    {
+        TargetDefinition->MarkPackageDirty();
+        FSavePackageArgs SaveArgs;
+        SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+        SaveArgs.SaveFlags = SAVE_NoError;
+        FString FilePath = FPackageName::LongPackageNameToFilename(TargetDefinition->GetOutermost()->GetName(), FPackageName::GetAssetPackageExtension());
+        UPackage::SavePackage(TargetDefinition->GetOutermost(), TargetDefinition, *FilePath, SaveArgs);
+
+        FAssetRegistryModule::AssetCreated(TargetDefinition);
+        FContentBrowserModule& ContentBrowserModule = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+        ContentBrowserModule.Get().SyncBrowserToAssets(CreatedAssets);
+        
+        // Save Manifest
+        FString ManifestPath = FPaths::ProjectContentDir() + "GeneratedBuildings/BuildingManifest.txt";
+        FFileHelper::SaveStringToFile(ManifestText, *ManifestPath);
+        
+        UE_LOG(LogTemp, Warning, TEXT("=== BUILDING BAKING COMPLETE ==="));
+    }
+#endif
+}
+
+#if WITH_EDITOR
+UStaticMesh* AColonyBuildingBaker::BakeBuildingMesh(EColonyBuildingMaterial Mat, EColonyBuildingType Type, EColonyBuildingStage Stage)
+{
+    FString MatName = StaticEnum<EColonyBuildingMaterial>()->GetNameStringByValue((int64)Mat);
+    FString StageName = (Stage == EColonyBuildingStage::Built) ? StaticEnum<EColonyBuildingType>()->GetNameStringByValue((int64)Type) : StaticEnum<EColonyBuildingStage>()->GetNameStringByValue((int64)Stage);
+    
+    FString AssetName = FString::Printf(TEXT("SM_Build_%s_%s"), *MatName, *StageName);
+    FString PackageName = SavePath + AssetName;
+
+    UPackage* Package = CreatePackage(*PackageName);
+    if (!Package->IsFullyLoaded()) Package->FullyLoad();
+    Package->Modify();
+
+    FBuildingMeshBuilder Builder;
+    
+    FLinearColor MainColor = FLinearColor(0.5f, 0.5f, 0.5f);
+    FLinearColor DetailColor = FLinearColor(0.6f, 0.6f, 0.6f);
+
+    switch(Mat)
+    {
+        case EColonyBuildingMaterial::Wood:      MainColor = FLinearColor(0.4f, 0.25f, 0.1f); DetailColor = MainColor * 0.8f; break;
+        case EColonyBuildingMaterial::Steel:     MainColor = FLinearColor(0.6f, 0.6f, 0.65f); DetailColor = FLinearColor(0.3f, 0.35f, 0.4f); break;
+        case EColonyBuildingMaterial::Concrete:  MainColor = FLinearColor(0.5f, 0.5f, 0.5f); break;
+        case EColonyBuildingMaterial::Granite:   MainColor = FLinearColor(0.6f, 0.45f, 0.45f); DetailColor = MainColor * 0.7f; break;
+        case EColonyBuildingMaterial::Limestone: MainColor = FLinearColor(0.75f, 0.72f, 0.65f); DetailColor = MainColor * 0.7f; break;
+        case EColonyBuildingMaterial::Marble:    MainColor = FLinearColor(0.92f, 0.92f, 0.90f); DetailColor = FLinearColor(0.85f, 0.85f, 0.85f); break;
+        case EColonyBuildingMaterial::Sandstone: MainColor = FLinearColor(0.70f, 0.50f, 0.35f); DetailColor = MainColor * 0.7f; break;
+        case EColonyBuildingMaterial::Slate:     MainColor = FLinearColor(0.25f, 0.25f, 0.28f); DetailColor = MainColor * 0.6f; break;
+        case EColonyBuildingMaterial::Plasteel:  MainColor = FLinearColor(0.20f, 0.80f, 0.90f); DetailColor = FLinearColor(0.1f, 0.5f, 0.6f); break;
+        case EColonyBuildingMaterial::Uranium:   MainColor = FLinearColor(0.15f, 0.20f, 0.10f); DetailColor = FLinearColor(0.3f, 0.8f, 0.2f); break;
+        case EColonyBuildingMaterial::Gold:      MainColor = FLinearColor(1.0f, 0.85f, 0.0f); DetailColor = FLinearColor(0.8f, 0.6f, 0.0f); break;
+        case EColonyBuildingMaterial::Silver:    MainColor = FLinearColor(0.90f, 0.90f, 1.0f); DetailColor = FLinearColor(0.7f, 0.7f, 0.8f); break;
+        case EColonyBuildingMaterial::Jade:      MainColor = FLinearColor(0.20f, 0.75f, 0.35f); DetailColor = FLinearColor(0.1f, 0.5f, 0.2f); break;
+        case EColonyBuildingMaterial::Cloth:     MainColor = FLinearColor(0.85f, 0.85f, 0.8f); DetailColor = FLinearColor(0.9f, 0.8f, 0.8f); break; // Reddish Carpet?
+        case EColonyBuildingMaterial::Straw:     MainColor = FLinearColor(0.85f, 0.75f, 0.3f); break;
+        default: break;
+    }
+    Builder.CurrentColor = MainColor;
+
+    const float S = 1.0f; 
+    const float TileSize = 100.0f * S; 
+    
+    const float WallHeight = 100.0f * S; 
+    const float FloorHeight = 5.0f * S;
+
+    if (Stage == EColonyBuildingStage::Foundation)
+    {
+        Builder.CurrentColor = MainColor * 0.5f;
+        Builder.AppendBox(TileSize - 2.0f, TileSize - 2.0f, FloorHeight, FTransform(FVector(0,0,FloorHeight/2)));
+        
+        Builder.CurrentColor = FLinearColor(0.8f, 0.1f, 0.1f);
+        float StakeW = 4.0f * S;
+        float Offset = TileSize/2 - 5.0f;
+        Builder.AppendBox(StakeW, StakeW, 30.0f*S, FTransform(FVector(Offset, Offset, 15.0f)));
+        Builder.AppendBox(StakeW, StakeW, 30.0f*S, FTransform(FVector(-Offset, -Offset, 15.0f)));
+    }
+    else if (Stage == EColonyBuildingStage::Framing)
+    {
+        Builder.CurrentColor = MainColor * 0.7f;
+        float FramePostW = 10.0f * S;
+        float Offset = TileSize/2 - FramePostW/2;
+        
+        for(int x=-1; x<=1; x+=2) for(int y=-1; y<=1; y+=2) {
+            Builder.AppendBox(FramePostW, FramePostW, WallHeight, FTransform(FVector(x*Offset, y*Offset, WallHeight/2)));
+        }
+        
+        Builder.AppendBox(TileSize, 8.0f*S, 8.0f*S, FTransform(FVector(0, Offset, WallHeight)));
+        Builder.AppendBox(TileSize, 8.0f*S, 8.0f*S, FTransform(FVector(0, -Offset, WallHeight)));
+        Builder.AppendBox(8.0f*S, TileSize, 8.0f*S, FTransform(FVector(Offset, 0, WallHeight)));
+        Builder.AppendBox(8.0f*S, TileSize, 8.0f*S, FTransform(FVector(-Offset, 0, WallHeight)));
+    }
+    else if (Stage == EColonyBuildingStage::Built)
+    {
+        if (Type == EColonyBuildingType::Wall)
+        {
+            // Simple Block Wall (Primitive Box)
+            Builder.CurrentColor = MainColor;
+            Builder.AppendBox(TileSize, TileSize, WallHeight, FTransform(FVector(0,0,WallHeight/2)));
+            
+            // Minimal detail
+            Builder.CurrentColor = DetailColor;
+            Builder.AppendBox(TileSize * 0.9f, TileSize * 0.9f, 5.0f*S, FTransform(FVector(0,0,WallHeight + 2.5f)));
+        }
+        else if (Type == EColonyBuildingType::Fence)
+        {
+            // Simple Cross Fence
+            Builder.CurrentColor = MainColor;
+            float PostH = WallHeight * 0.7f;
+            float PostW = 15.0f * S;
+            
+            Builder.AppendBox(PostW, PostW, PostH, FTransform(FVector(0,0,PostH/2)));
+            
+            float RailH = 6.0f * S;
+            float RailW = TileSize;
+            Builder.AppendBox(RailW, 6.0f*S, RailH, FTransform(FVector(0,0,PostH*0.8f)));
+            Builder.AppendBox(6.0f*S, RailW, RailH, FTransform(FVector(0,0,PostH*0.8f)));
+        }
+        else if (Type == EColonyBuildingType::Column)
+        {
+            float ColRad = 15.0f * S;
+            Builder.CurrentColor = MainColor;
+            Builder.AppendCylinder(ColRad, WallHeight, FTransform(FVector(0,0,WallHeight/2)));
+            
+            Builder.CurrentColor = DetailColor;
+            Builder.AppendCylinder(ColRad * 1.4f, 10.0f*S, FTransform(FVector(0,0,5.0f)));
+            Builder.AppendBox(TileSize * 0.5f, TileSize * 0.5f, 10.0f*S, FTransform(FVector(0,0,WallHeight)));
+        }
+        else if (Type == EColonyBuildingType::Door)
+        {
+            Builder.CurrentColor = DetailColor;
+            float FrameThick = 25.0f * S;
+            float FrameWidth = 15.0f * S;
+            
+            Builder.AppendBox(FrameWidth, FrameThick, WallHeight, FTransform(FVector(TileSize/2 - FrameWidth/2, 0, WallHeight/2)));
+            Builder.AppendBox(FrameWidth, FrameThick, WallHeight, FTransform(FVector(-TileSize/2 + FrameWidth/2, 0, WallHeight/2)));
+            Builder.AppendBox(TileSize, FrameThick, FrameWidth, FTransform(FVector(0, 0, WallHeight - FrameWidth/2)));
+            
+            Builder.CurrentColor = MainColor;
+            Builder.AppendBox(TileSize - (FrameWidth*2), 8.0f * S, WallHeight - FrameWidth, FTransform(FVector(0,0, (WallHeight - FrameWidth)/2)));
+        }
+        else if (Type == EColonyBuildingType::Floor)
+        {
+            Builder.CurrentColor = MainColor;
+            Builder.AppendBox(TileSize, TileSize, FloorHeight, FTransform(FVector(0,0,FloorHeight/2)));
+            
+            if (Mat == EColonyBuildingMaterial::Wood || Mat == EColonyBuildingMaterial::Straw)
+            {
+                Builder.CurrentColor = MainColor * 0.9f;
+                for(int i=-4; i<=4; i+=2)
+                {
+                    Builder.AppendBox(100.0f * S, 2.0f * S, 2.5f * S, FTransform(FVector(0, i * 10.0f, 1.25f)));
+                }
+            }
+        }
+        else if (Type == EColonyBuildingType::Bridge)
+        {
+            float BridgeHeight = 10.0f * S;
+            Builder.CurrentColor = MainColor;
+            
+            int32 Planks = 5;
+            float PlankW = TileSize / Planks;
+            
+            for(int i=0; i<Planks; i++)
+            {
+                float OffsetY = -TileSize/2 + (i * PlankW) + PlankW/2;
+                float H = BridgeHeight + (i%2 * 2.0f); 
+                Builder.AppendBox(TileSize, PlankW - 2.0f, H, FTransform(FVector(0, OffsetY, H/2)));
+            }
+        }
+    }
+
+    // --- COMPILE MESH ---
+    FMeshDescription MeshDesc;
+    FStaticMeshAttributes Attributes(MeshDesc);
+    Attributes.Register();
+
+    MeshDesc.ReserveNewVertices(Builder.Vertices.Num());
+    MeshDesc.ReserveNewVertexInstances(Builder.Vertices.Num());
+    MeshDesc.ReserveNewPolygons(Builder.Indices.Num() / 3);
+
+    TArray<FVertexID> VertexIDs;
+    for (const auto& V : Builder.Vertices) {
+        FVertexID VID = MeshDesc.CreateVertex();
+        Attributes.GetVertexPositions()[VID] = V.Position;
+        VertexIDs.Add(VID);
+    }
+
+    TArray<FVertexInstanceID> VertexInstanceIDs;
+    int32 VIdx = 0;
+    for (const auto& V : Builder.Vertices) {
+        FVertexInstanceID VIID = MeshDesc.CreateVertexInstance(VertexIDs[VIdx++]);
+        Attributes.GetVertexInstanceNormals()[VIID] = V.Normal;
+        Attributes.GetVertexInstanceTangents()[VIID] = V.TangentX;
+        Attributes.GetVertexInstanceColors()[VIID] = V.Color;
+        Attributes.GetVertexInstanceUVs()[VIID] = V.UV;
+        VertexInstanceIDs.Add(VIID);
+    }
+
+    FPolygonGroupID PolyGroupID = MeshDesc.CreatePolygonGroup();
+    for (int32 i = 0; i < Builder.Indices.Num(); i += 3) {
+        MeshDesc.CreatePolygon(PolyGroupID, { VertexInstanceIDs[Builder.Indices[i]], VertexInstanceIDs[Builder.Indices[i+1]], VertexInstanceIDs[Builder.Indices[i+2]] });
+    }
+
+    UStaticMesh* StaticMesh = FindObject<UStaticMesh>(Package, *AssetName);
+    if (!StaticMesh) StaticMesh = NewObject<UStaticMesh>(Package, *AssetName, RF_Public | RF_Standalone);
+
+    StaticMesh->GetStaticMaterials().Empty();
+    if (BaseMaterial) StaticMesh->GetStaticMaterials().Add(FStaticMaterial(BaseMaterial));
+    
+    if (StaticMesh->GetNumSourceModels() == 0) StaticMesh->AddSourceModel();
+    FStaticMeshSourceModel& SourceModel = StaticMesh->GetSourceModel(0);
+    SourceModel.BuildSettings.bRecomputeNormals = false;
+    SourceModel.BuildSettings.bRecomputeTangents = false;
+    StaticMesh->BuildFromMeshDescriptions({ &MeshDesc });
+    
+    FAssetRegistryModule::AssetCreated(StaticMesh);
+    Package->MarkPackageDirty();
+
+    FSavePackageArgs SaveArgs;
+    SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+    SaveArgs.SaveFlags = SAVE_NoError;
+    FString FilePath = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
+    UPackage::SavePackage(Package, StaticMesh, *FilePath, SaveArgs);
+
+    return StaticMesh;
+}
+#endif
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Private/Tools/ColonyItemBaker.cpp">
+<![CDATA[
+#include "Tools/ColonyItemBaker.h"
+#include "Core/Types/ColonyEnums.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+#if WITH_EDITOR
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
+#include "StaticMeshOperations.h"
+#include "Engine/StaticMesh.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "ContentBrowserModule.h"
+#include "IContentBrowserSingleton.h"
+#include "UObject/SavePackage.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+
+// --- LOCAL MESH BUILDER (Simplified Copy from TreeBaker) ---
+struct FItemMeshBuilder
+{
+    struct FVertexData
+    {
+        FVector3f Position;
+        FVector3f Normal;
+        FVector3f TangentX;
+        FVector4f Color; // R=Unused, G=Mask, B=Variation, A=ID
+        FVector2f UV;
+    };
+
+    TArray<FVertexData> Vertices;
+    TArray<uint32> Indices;
+
+    FLinearColor ItemColor = FLinearColor::White;
+
+    void AddTriangle(const FVertexData& V0, const FVertexData& V1, const FVertexData& V2)
+    {
+        FVector3f Edge1 = V1.Position - V0.Position;
+        FVector3f Edge2 = V2.Position - V0.Position;
+        FVector3f FaceNormal = (Edge1 ^ Edge2).GetSafeNormal();
+        FVector3f Tangent = Edge1.GetSafeNormal();
+        if (Tangent.IsZero()) Tangent = FVector3f(1,0,0);
+
+        uint32 Base = Vertices.Num();
+        auto MakeV = [&](const FVertexData& InV) { 
+            FVertexData V = InV;
+            V.Normal = FaceNormal; 
+            V.TangentX = Tangent; 
+            // Bake Color directly into Vertex Color
+            V.Color = FVector4f(ItemColor.R, ItemColor.G, ItemColor.B, 1.0f);
+            return V; 
+        };
+
+        Vertices.Add(MakeV(V0)); Vertices.Add(MakeV(V1)); Vertices.Add(MakeV(V2));
+        Indices.Add(Base); Indices.Add(Base + 1); Indices.Add(Base + 2);
+    }
+
+    void AddQuad(const FVertexData& V0, const FVertexData& V1, const FVertexData& V2, const FVertexData& V3)
+    {
+        AddTriangle(V0, V1, V2);
+        AddTriangle(V0, V2, V3);
+    }
+
+    // Cylinder (Logs, Rolls, Cans)
+    void AppendCylinder(float Radius, float Height, const FTransform& Transform, int32 Segments = 8)
+    {
+        float HalfHeight = Height * 0.5f;
+        float AngleStep = 2.0f * PI / Segments;
+
+        auto Trans = [&](FVector3f P) { return (FVector3f)Transform.TransformPosition((FVector)P); };
+        for (int32 i = 0; i < Segments; i++)
+        {
+            float A0 = i * AngleStep;
+            float A1 = (i + 1) * AngleStep;
+            
+            FVector3f B0(FMath::Cos(A0)*Radius, FMath::Sin(A0)*Radius, -HalfHeight);
+            FVector3f B1(FMath::Cos(A1)*Radius, FMath::Sin(A1)*Radius, -HalfHeight);
+            FVector3f T0(FMath::Cos(A0)*Radius, FMath::Sin(A0)*Radius, HalfHeight);
+            FVector3f T1(FMath::Cos(A1)*Radius, FMath::Sin(A1)*Radius, HalfHeight);
+
+            FVertexData V_B0, V_B1, V_T1, V_T0;
+            V_B0.Position = Trans(B0); V_B1.Position = Trans(B1);
+            V_T1.Position = Trans(T1);
+            V_T0.Position = Trans(T0);
+            
+            AddQuad(V_B0, V_B1, V_T1, V_T0);
+
+            // Caps
+            FVertexData C_Top, C_Bot;
+            C_Top.Position = Trans(FVector3f(0,0,HalfHeight));
+            C_Bot.Position = Trans(FVector3f(0,0,-HalfHeight));
+            AddTriangle(C_Top, V_T0, V_T1);
+            AddTriangle(C_Bot, V_B1, V_B0);
+        }
+    }
+
+    // Box (Crates, Bricks, Ingots)
+    void AppendBox(float SizeX, float SizeY, float SizeZ, const FTransform& Transform)
+    {
+        FVector3f E(SizeX*0.5f, SizeY*0.5f, SizeZ*0.5f);
+        FVector3f P[8] = {{-E.X,-E.Y,-E.Z}, { E.X,-E.Y,-E.Z}, { E.X, E.Y,-E.Z}, {-E.X, E.Y,-E.Z}, 
+                          {-E.X,-E.Y, E.Z}, { E.X,-E.Y, E.Z}, { E.X, E.Y, E.Z}, {-E.X, E.Y, E.Z}};
+        auto Trans = [&](FVector3f Pos) { return (FVector3f)Transform.TransformPosition((FVector)Pos); };
+        auto Face = [&](int a, int b, int c, int d) {
+            FVertexData V0, V1, V2, V3;
+            V0.Position = Trans(P[a]); V1.Position = Trans(P[b]);
+            V2.Position = Trans(P[c]); V3.Position = Trans(P[d]);
+            AddQuad(V0, V1, V2, V3);
+        };
+        Face(0, 1, 2, 3); Face(4, 5, 6, 7); Face(0, 4, 7, 3);
+        Face(1, 5, 4, 0); Face(2, 6, 5, 1);
+        Face(3, 7, 6, 2);
+    }
+    
+    // Ingot Shape (Trapezoidal prism for metals)
+    void AppendIngot(float Length, float Width, float Height, const FTransform& Transform)
+    {
+        float HX = Length * 0.5f;
+        float HY = Width * 0.5f;
+        float HZ = Height * 0.5f;
+        float Slope = Width * 0.2f; // Slope factor
+
+        // Bottom Rect
+        FVector3f B[4] = { {-HX, -HY, -HZ}, {HX, -HY, -HZ}, {HX, HY, -HZ}, {-HX, HY, -HZ} };
+        // Top Rect (Smaller)
+        FVector3f T[4] = { {-HX, -HY+Slope, HZ}, {HX, -HY+Slope, HZ}, {HX, HY-Slope, HZ}, {-HX, HY-Slope, HZ} };
+        auto Trans = [&](FVector3f Pos) { return (FVector3f)Transform.TransformPosition((FVector)Pos); };
+        
+        FVertexData V_B[4], V_T[4];
+        for(int i=0; i<4; i++) { V_B[i].Position = Trans(B[i]);
+            V_T[i].Position = Trans(T[i]); }
+
+        AddQuad(V_B[0], V_B[1], V_B[2], V_B[3]); // Bottom
+        AddQuad(V_T[3], V_T[2], V_T[1], V_T[0]); // Top
+        AddQuad(V_B[0], V_B[3], V_T[3], V_T[0]); // Left
+        AddQuad(V_B[1], V_B[0], V_T[0], V_T[1]); // Front
+        AddQuad(V_B[2], V_B[1], V_T[1], V_T[2]); // Right
+        AddQuad(V_B[3], V_B[2], V_T[2], V_T[3]); // Back
+    }
+};
+#endif
+
+AColonyItemBaker::AColonyItemBaker()
+{
+    PrimaryActorTick.bCanEverTick = false;
+    RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+    // Default Material Updated as requested
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> MatFinder(TEXT("/Game/GeneratedItems/M_ItemColor.M_ItemColor"));
+    if (MatFinder.Succeeded()) BaseMaterial = MatFinder.Object;
+    else {
+        // Fallback
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> DefMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+        if (DefMat.Succeeded()) BaseMaterial = DefMat.Object;
+    }
+}
+
+void AColonyItemBaker::BakeAllItems()
+{
+#if WITH_EDITOR
+    FString DefPath = TEXT("/Game/Data/Definitions/DA_ItemDefinition");
+    // Ensure Package Loaded
+    UPackage* DAPackage = CreatePackage(*DefPath);
+    if (!DAPackage->IsFullyLoaded()) DAPackage->FullyLoad();
+
+    if (!TargetDefinition)
+    {
+        TargetDefinition = LoadObject<UColonyItemDefinition>(nullptr, *DefPath);
+        if (!TargetDefinition)
+        {
+            TargetDefinition = NewObject<UColonyItemDefinition>(DAPackage, "DA_ItemDefinition", RF_Public | RF_Standalone);
+            FAssetRegistryModule::AssetCreated(TargetDefinition);
+        }
+    }
+
+    if (!TargetDefinition) return;
+    TargetDefinition->ItemMeshes.Empty();
+
+    const UEnum* EnumPtr = StaticEnum<EColonyResourceType>();
+    TArray<EColonyResourceType> Types;
+    for (int32 i = 0; i < EnumPtr->NumEnums() - 1; i++)
+    {
+        EColonyResourceType T = (EColonyResourceType)EnumPtr->GetValueByIndex(i);
+        if (T != EColonyResourceType::None) Types.Add(T);
+    }
+    
+    TArray<UObject*> CreatedAssets;
+    FScopedSlowTask SlowTask(Types.Num() * 3, FText::FromString("Baking Items..."));
+    SlowTask.MakeDialog();
+
+    // --- MANIFEST TEXT GENERATION ---
+    FString ManifestText = FString::Printf(TEXT("=== COLONY ITEM BAKER MANIFEST ===\nGenerated: %s\n\n"), *FDateTime::Now().ToString());
+
+    for (EColonyResourceType Type : Types)
+    {
+        FColonyItemMeshSet Set;
+        FString TypeName = EnumPtr->GetNameStringByValue((int64)Type);
+        ManifestText += FString::Printf(TEXT("[%s]\n"), *TypeName);
+
+        auto ProcessMesh = [&](int32 Variant, UStaticMesh*& OutMesh, FString Label) {
+            SlowTask.EnterProgressFrame(1);
+            OutMesh = BakeItemMesh(Type, Variant);
+            if (OutMesh) 
+            {
+                CreatedAssets.Add(OutMesh);
+                ManifestText += FString::Printf(TEXT("  - %s: %s (PolyCount: %d)\n"), 
+                    *Label, *OutMesh->GetName(), OutMesh->GetNumTriangles(0));
+            }
+            else
+            {
+                ManifestText += FString::Printf(TEXT("  - %s: FAILED\n"), *Label);
+            }
+        };
+
+        ProcessMesh(0, Set.SmallPile, TEXT("Small"));
+        ProcessMesh(1, Set.MediumPile, TEXT("Medium"));
+        ProcessMesh(2, Set.LargePile, TEXT("Large"));
+        
+        ManifestText += TEXT("\n");
+        TargetDefinition->ItemMeshes.Add(Type, Set);
+    }
+
+    if (CreatedAssets.Num() > 0)
+    {
+        TargetDefinition->MarkPackageDirty();
+        FSavePackageArgs SaveArgs;
+        SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+        SaveArgs.SaveFlags = SAVE_NoError;
+        FString PackageName = TargetDefinition->GetOutermost()->GetName();
+        FString FilePath = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
+        UPackage::SavePackage(TargetDefinition->GetOutermost(), TargetDefinition, *FilePath, SaveArgs);
+
+        FAssetRegistryModule::AssetCreated(TargetDefinition);
+        FContentBrowserModule& ContentBrowserModule = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+        ContentBrowserModule.Get().SyncBrowserToAssets(CreatedAssets);
+        
+        UE_LOG(LogTemp, Warning, TEXT("=== BAKING COMPLETE: Data Asset Saved at %s ==="), *PackageName);
+
+        // --- SAVE TEXT MANIFEST ---
+        FString ManifestPath = FPaths::ProjectContentDir() + "GeneratedItems/ItemsManifest.txt";
+        if (FFileHelper::SaveStringToFile(ManifestText, *ManifestPath))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Manifest saved to: %s"), *ManifestPath);
+        }
+    }
+#endif
+}
+
+#if WITH_EDITOR
+UStaticMesh* AColonyItemBaker::BakeItemMesh(EColonyResourceType Type, int32 AmountVariant)
+{
+    // [ADJUST] Scale Factor уменьшен для соответствия запросу "в 10 раз меньше"
+    // Было 1.0f -> стало 0.15f
+    const float S = 0.15f; 
+
+    FString TypeName = StaticEnum<EColonyResourceType>()->GetNameStringByValue((int64)Type);
+    // --- COLOR & SHAPE CONFIG ---
+    FLinearColor Color = FLinearColor::Gray;
+    enum class EShape { Logs, Rocks, Box, Ingot, Roll, Canister, Chip, Sack };
+    EShape Shape = EShape::Box;
+
+    switch(Type)
+    {
+        case EColonyResourceType::Wood:         Color = FLinearColor(0.4f, 0.25f, 0.1f); Shape = EShape::Logs; break;
+        case EColonyResourceType::Food:         Color = FLinearColor(0.8f, 0.6f, 0.2f); Shape = EShape::Sack; break;
+        
+        // Metals
+        case EColonyResourceType::Steel:        Color = FLinearColor(0.6f, 0.6f, 0.65f); Shape = EShape::Ingot; break;
+        case EColonyResourceType::Plasteel:     Color = FLinearColor(0.2f, 0.7f, 0.8f); Shape = EShape::Ingot; break;
+        case EColonyResourceType::Silver:       Color = FLinearColor(0.9f, 0.9f, 0.95f); Shape = EShape::Ingot; break;
+        case EColonyResourceType::Gold:         Color = FLinearColor(1.0f, 0.85f, 0.0f); Shape = EShape::Ingot; break;
+        case EColonyResourceType::Uranium:      Color = FLinearColor(0.1f, 0.2f, 0.05f); Shape = EShape::Ingot; break;
+        case EColonyResourceType::Jade:         Color = FLinearColor(0.2f, 0.6f, 0.3f); Shape = EShape::Ingot; break;
+        // Blocks
+        case EColonyResourceType::GraniteBlocks:    Color = FLinearColor(0.6f, 0.5f, 0.5f); Shape = EShape::Box; break;
+        case EColonyResourceType::MarbleBlocks:     Color = FLinearColor(0.92f, 0.92f, 0.90f); Shape = EShape::Box; break;
+        case EColonyResourceType::SandstoneBlocks:  Color = FLinearColor(0.7f, 0.5f, 0.35f); Shape = EShape::Box; break;
+        case EColonyResourceType::LimestoneBlocks:  Color = FLinearColor(0.75f, 0.72f, 0.65f); Shape = EShape::Box; break;
+        case EColonyResourceType::SlateBlocks:      Color = FLinearColor(0.25f, 0.25f, 0.28f); Shape = EShape::Box; break;
+        // Textiles
+        case EColonyResourceType::Cloth:        Color = FLinearColor(0.85f, 0.85f, 0.8f); Shape = EShape::Roll; break;
+        case EColonyResourceType::Devilstrand:  Color = FLinearColor(0.7f, 0.1f, 0.1f); Shape = EShape::Roll; break;
+        case EColonyResourceType::Cotton:       Color = FLinearColor(0.95f, 0.95f, 0.95f); Shape = EShape::Sack; break;
+        case EColonyResourceType::Hay:          Color = FLinearColor(0.7f, 0.7f, 0.4f); Shape = EShape::Box; break;
+        // Bales
+        case EColonyResourceType::Ambrosia:     Color = FLinearColor(0.9f, 0.8f, 0.1f); Shape = EShape::Rocks; break; // Organic chunks
+        
+        // Fabrics/Leather
+        case EColonyResourceType::Synthread:    Color = FLinearColor(0.4f, 0.6f, 0.7f); Shape = EShape::Roll; break;
+        case EColonyResourceType::Hyperweave:   Color = FLinearColor(0.1f, 0.3f, 0.5f); Shape = EShape::Roll; break;
+        case EColonyResourceType::Leather:      Color = FLinearColor(0.5f, 0.3f, 0.1f); Shape = EShape::Roll; break;
+        // Folded
+        case EColonyResourceType::Wool:         Color = FLinearColor(0.9f, 0.9f, 0.8f); Shape = EShape::Sack; break;
+
+        // Fuel
+        case EColonyResourceType::Chemfuel:     Color = FLinearColor(0.8f, 0.1f, 0.1f); Shape = EShape::Canister; break;
+        case EColonyResourceType::Neutroamine:  Color = FLinearColor(0.2f, 0.4f, 0.8f); Shape = EShape::Canister; break;
+        case EColonyResourceType::Shells:       Color = FLinearColor(0.3f, 0.35f, 0.2f); Shape = EShape::Canister; break;
+        // Tech
+        case EColonyResourceType::Components:           Color = FLinearColor(0.5f, 0.4f, 0.3f); Shape = EShape::Box; break;
+        case EColonyResourceType::AdvancedComponents:   Color = FLinearColor(0.7f, 0.6f, 0.4f); Shape = EShape::Box; break;
+        case EColonyResourceType::PersonaCore:          Color = FLinearColor(0.8f, 0.1f, 0.8f); Shape = EShape::Chip; break;
+        case EColonyResourceType::Techprints:           Color = FLinearColor(0.1f, 0.1f, 0.1f); Shape = EShape::Chip; break;
+
+        // DLC
+        case EColonyResourceType::Psytrainers:  Color = FLinearColor(0.1f, 0.1f, 0.9f); Shape = EShape::Canister; break;
+        case EColonyResourceType::AnimaGrass:   Color = FLinearColor(0.5f, 0.8f, 0.9f); Shape = EShape::Rocks; break;
+        case EColonyResourceType::BioPod:       Color = FLinearColor(0.2f, 0.8f, 0.2f); Shape = EShape::Box; break;
+        case EColonyResourceType::Relic:        Color = FLinearColor(1.0f, 0.9f, 0.5f); Shape = EShape::Box; break;
+        case EColonyResourceType::Genepack:     Color = FLinearColor(0.1f, 0.8f, 0.9f); Shape = EShape::Chip; break;
+        case EColonyResourceType::Nanites:      Color = FLinearColor(0.7f, 0.7f, 0.7f); Shape = EShape::Canister; break;
+        case EColonyResourceType::SignalChip:   Color = FLinearColor(0.9f, 0.2f, 0.2f); Shape = EShape::Chip; break;
+        case EColonyResourceType::PowerfocusChip: Color = FLinearColor(0.9f, 0.5f, 0.1f); Shape = EShape::Chip; break;
+        case EColonyResourceType::Bioferrite:   Color = FLinearColor(0.3f, 0.1f, 0.3f); Shape = EShape::Rocks; break;
+        case EColonyResourceType::Shards:       Color = FLinearColor(0.1f, 0.1f, 0.1f); Shape = EShape::Rocks; break;
+        // Generic
+        case EColonyResourceType::Stone:        Color = FLinearColor(0.5f, 0.5f, 0.55f); Shape = EShape::Rocks; break;
+        case EColonyResourceType::Ore:          Color = FLinearColor(0.6f, 0.4f, 0.3f); Shape = EShape::Rocks; break;
+        default: break;
+    }
+
+    FString SizeName = (AmountVariant == 0) ? TEXT("Small") : (AmountVariant == 1) ? TEXT("Medium") : TEXT("Large");
+    FString AssetName = FString::Printf(TEXT("SM_Item_%s_%s"), *TypeName, *SizeName);
+    FString PackageName = SavePath + AssetName;
+
+    // Ensure Package is loaded
+    UPackage* Package = CreatePackage(*PackageName);
+    if (!Package->IsFullyLoaded()) Package->FullyLoad();
+    Package->Modify();
+
+    FItemMeshBuilder Builder;
+    Builder.ItemColor = Color;
+
+    FRandomStream Stream(AmountVariant * 1337 + (int32)Type * 99);
+    int32 Count = (AmountVariant == 0) ? 3 : (AmountVariant == 1) ? 7 : 12;
+    
+    // [ADJUST] Spread also scaled down
+    float Spread = 15.0f * S;
+
+    for (int32 i = 0; i < Count; i++)
+    {
+        FVector Pos;
+        FRotator Rot;
+        float Scale = 1.0f;
+
+        // Position Logic (Simple Stacking)
+        Pos = FVector(Stream.FRandRange(-Spread, Spread), Stream.FRandRange(-Spread, Spread), 0.0f);
+        if (i > 3) Pos.Z += 10.0f * S;
+        if (i > 8) Pos.Z += 10.0f * S;
+
+        if (Shape == EShape::Logs)
+        {
+            Pos.Z += 5.0f * S;
+            Rot = FRotator(90.0f, Stream.FRandRange(0, 360), 0); // Lying down
+            Builder.AppendCylinder(4.0f * S, 40.0f * S, FTransform(Rot, Pos, FVector(1.0f)));
+        }
+        else if (Shape == EShape::Rocks)
+        {
+            Pos.Z += 5.0f * S;
+            Rot = FRotator(Stream.FRandRange(0, 360), Stream.FRandRange(0, 360), Stream.FRandRange(0, 360));
+            Scale = Stream.FRandRange(0.8f, 1.5f);
+            Builder.AppendBox(15.0f * S * Scale, 15.0f * S * Scale, 12.0f * S * Scale, FTransform(Rot, Pos, FVector(1.0f)));
+        }
+        else if (Shape == EShape::Box || Shape == EShape::Sack)
+        {
+            float BoxSize = 14.0f * S;
+            Pos.Z += BoxSize * 0.5f;
+            Rot = FRotator(0, Stream.FRandRange(-15, 15), 0);
+            Builder.AppendBox(BoxSize, BoxSize, BoxSize, FTransform(Rot, Pos, FVector(1.0f)));
+        }
+        else if (Shape == EShape::Ingot)
+        {
+            float L = 18.0f * S;
+            float W = 8.0f * S; float H = 6.0f * S;
+            Pos.Z += H * 0.5f;
+            Rot = FRotator(0, Stream.FRandRange(-5, 5) + (i % 2 * 90), 0);
+            // Neat stacks
+            Builder.AppendIngot(L, W, H, FTransform(Rot, Pos, FVector(1.0f)));
+        }
+        else if (Shape == EShape::Roll)
+        {
+            float R = 6.0f * S;
+            float H = 30.0f * S;
+            Pos.Z += R; 
+            Rot = FRotator(90.0f, Stream.FRandRange(0, 180), 0);
+            Builder.AppendCylinder(R, H, FTransform(Rot, Pos, FVector(1.0f)), 16);
+        }
+        else if (Shape == EShape::Canister)
+        {
+            float R = 6.0f * S;
+            float H = 18.0f * S;
+            Pos.Z += H * 0.5f; 
+            Rot = FRotator(0, Stream.FRandRange(0, 360), 0);
+            Builder.AppendCylinder(R, H, FTransform(Rot, Pos, FVector(1.0f)), 12);
+        }
+        else if (Shape == EShape::Chip)
+        {
+            float Size = 10.0f * S;
+            float Thick = 2.0f * S;
+            Pos.Z += Thick * 0.5f;
+            Rot = FRotator(0, Stream.FRandRange(0, 360), 0);
+            Builder.AppendBox(Size, Size, Thick, FTransform(Rot, Pos, FVector(1.0f)));
+        }
+    }
+
+    // --- Create Asset ---
+    FMeshDescription MeshDesc;
+    FStaticMeshAttributes Attributes(MeshDesc);
+    Attributes.Register();
+
+    MeshDesc.ReserveNewVertices(Builder.Vertices.Num());
+    MeshDesc.ReserveNewVertexInstances(Builder.Vertices.Num());
+    MeshDesc.ReserveNewPolygons(Builder.Indices.Num() / 3);
+
+    TArray<FVertexID> VertexIDs;
+    for (const auto& V : Builder.Vertices) {
+        FVertexID VID = MeshDesc.CreateVertex();
+        Attributes.GetVertexPositions()[VID] = V.Position;
+        VertexIDs.Add(VID);
+    }
+
+    TArray<FVertexInstanceID> VertexInstanceIDs;
+    int32 VIdx = 0;
+    for (const auto& V : Builder.Vertices) {
+        FVertexInstanceID VIID = MeshDesc.CreateVertexInstance(VertexIDs[VIdx++]);
+        Attributes.GetVertexInstanceNormals()[VIID] = V.Normal;
+        Attributes.GetVertexInstanceTangents()[VIID] = V.TangentX;
+        Attributes.GetVertexInstanceColors()[VIID] = V.Color;
+        Attributes.GetVertexInstanceUVs()[VIID] = V.UV;
+        VertexInstanceIDs.Add(VIID);
+    }
+
+    FPolygonGroupID PolyGroupID = MeshDesc.CreatePolygonGroup();
+    for (int32 i = 0; i < Builder.Indices.Num(); i += 3) {
+        MeshDesc.CreatePolygon(PolyGroupID, { VertexInstanceIDs[Builder.Indices[i]], VertexInstanceIDs[Builder.Indices[i+1]], VertexInstanceIDs[Builder.Indices[i+2]] });
+    }
+
+    UStaticMesh* StaticMesh = FindObject<UStaticMesh>(Package, *AssetName);
+    if (!StaticMesh) StaticMesh = NewObject<UStaticMesh>(Package, *AssetName, RF_Public | RF_Standalone);
+
+    StaticMesh->GetStaticMaterials().Empty();
+    if (BaseMaterial) StaticMesh->GetStaticMaterials().Add(FStaticMaterial(BaseMaterial));
+    
+    if (StaticMesh->GetNumSourceModels() == 0) StaticMesh->AddSourceModel();
+    FStaticMeshSourceModel& SourceModel = StaticMesh->GetSourceModel(0);
+    
+    SourceModel.BuildSettings.bRecomputeNormals = false;
+    SourceModel.BuildSettings.bRecomputeTangents = false;
+    StaticMesh->BuildFromMeshDescriptions({ &MeshDesc });
+    
+    FAssetRegistryModule::AssetCreated(StaticMesh);
+    Package->MarkPackageDirty();
+
+    FSavePackageArgs SaveArgs;
+    SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+    SaveArgs.SaveFlags = SAVE_NoError;
+    FString FilePath = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
+    UPackage::SavePackage(Package, StaticMesh, *FilePath, SaveArgs);
+
+    return StaticMesh;
+}
+#endif
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Actors/Gameplay/ColonyPlayerController.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "Core/Types/ColonyStructs.h"
+#include "Core/Types/ColonyEnums.h"
+#include "ColonyPlayerController.generated.h"
+
+class UColonyBuildingSubsystem;
+class UColonyGridManager;
+class AColonyPreviewActor;
+
+/**
+ * Контроллер игрока с поддержкой Smart Shapes и Offset Touch.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+	
+public:
+	AColonyPlayerController();
+	
+    // [UPDATED] Tick enabled for input polling fallback
+    virtual void Tick(float DeltaTime) override;
+    virtual void SetupInputComponent() override;
+
+    // --- CONSTRUCTION API ---
+    
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    void EnterBuildMode(EColonyBuildingType Type, EColonyBuildingMaterial Material);
+
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    void ConfirmBuild();
+
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    void CancelBuild();
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "UI")
+    void OnShowTileContextMenu(const FIntVector2& Coords);
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "UI")
+    void OnShowBuildConfirmation();
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "UI")
+    void OnHideBuildConfirmation();
+
+protected:
+	virtual void BeginPlay() override;
+
+    // Core Input Handlers
+    void OnTouchBegin(const FVector& ScreenLocation);
+    void OnTouchMove(const FVector& ScreenLocation);
+    void OnTouchEnd(const FVector& ScreenLocation);
+
+    UPROPERTY()
+    UColonyBuildingSubsystem* BuildingSubsystem;
+    
+    UPROPERTY()
+    UColonyGridManager* GridManager;
+
+    UPROPERTY()
+    AColonyPreviewActor* PreviewActor;
+
+    // State
+    EColonyInputMode InputMode = EColonyInputMode::Idle;
+    EColonyPreviewHandle DraggedHandle = EColonyPreviewHandle::None;
+    
+    // Build Settings
+    EColonyBuildingType PendingBuildType = EColonyBuildingType::Wall;
+    EColonyBuildingMaterial PendingBuildMaterial = EColonyBuildingMaterial::Wood;
+
+    // Coords
+    FIntVector2 DragStartCoords;
+    FIntVector2 DragEndCoords;
+
+    // Config
+    UPROPERTY(EditDefaultsOnly, Category = "Input")
+    FVector2D TouchOffset = FVector2D(0.0f, -50.0f); 
+
+    bool GetGridCoordsFromTouch(const FVector& ScreenLoc, FIntVector2& OutCoords);
+    void UpdatePreviewActor();
+    
+    // Helper to print screen messages
+    void DebugMsg(const FString& Msg, FColor Color = FColor::Green);
+    
+    bool bIsDragging = false;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Actors/Rendering/ColonyWorldRenderer.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Core/Types/ColonyStructs.h"
+#include "Systems/Generation/Themes/ColonyThemeBase.h"
+#include "Data/Definitions/ColonyTreeDefinition.h"
+#include "Data/Definitions/ColonyBuildingDefinition.h"
+#include "ColonyWorldRenderer.generated.h"
+
+class UColonyGridManager;
+
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyWorldRenderer : public AActor
+{
+	GENERATED_BODY()
+	
+public:	
+	AColonyWorldRenderer();
+	virtual void Tick(float DeltaTime) override;
+
+	void RenderWorld(const TArray<FColonyTileData>& WorldData, UColonyThemeBase* InTheme);
+    UFUNCTION(BlueprintCallable, Category = "Rendering|Interaction")
+    void ShakeTreeAt(const FIntVector2& Coords, float Intensity);
+
+    void RemoveTreeVisualAt(const FIntVector2& Coords);
+    void RemoveRockVisualAt(const FIntVector2& Coords);
+
+    // [RESTORED] Update visual representation of a building (swap HISM)
+    void UpdateBuildingVisuals(const FColonyBuildingInstance& Instance);
+
+protected:
+    UPROPERTY(EditDefaultsOnly, Category = "Config")
+    UColonyTreeDefinition* TreeRegistry;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Config")
+    UColonyBuildingDefinition* BuildingRegistry;
+
+private:
+	UPROPERTY()
+	TMap<int32, UHierarchicalInstancedStaticMeshComponent*> BiomeHISMComponents;
+    UPROPERTY()
+    TMap<int32, UHierarchicalInstancedStaticMeshComponent*> ResourceHISMComponents;
+    UPROPERTY()
+    TMap<EColonyRockType, UHierarchicalInstancedStaticMeshComponent*> RockHISMComponents;
+    UPROPERTY()
+    TMap<int32, UHierarchicalInstancedStaticMeshComponent*> TreeMeshHISM;
+
+    // Key: (Material * 1000) + (Type * 10) + Stage
+    UPROPERTY()
+    TMap<int32, UHierarchicalInstancedStaticMeshComponent*> BuildingHISMComponents;
+
+    TMap<UHierarchicalInstancedStaticMeshComponent*, TArray<FTransform>> PendingInstances;
+
+	UPROPERTY()
+	UStaticMesh* DefaultCubeMesh;
+
+    UPROPERTY()
+    UMaterialInterface* DefaultMaterial;
+    UPROPERTY()
+    UColonyThemeBase* CurrentTheme;
+
+    UPROPERTY()
+    UColonyGridManager* GridManagerRef;
+
+    TMap<int32, TSet<int32>> ShakingTrees;
+
+	void ClearInstances();
+    void FlushPendingInstances();
+    void AddInstanceToBatch(UHierarchicalInstancedStaticMeshComponent* HISM, const FTransform& Transform);
+    void DisableLightingOnComponent(UHierarchicalInstancedStaticMeshComponent* Comp);
+
+    UHierarchicalInstancedStaticMeshComponent* GetOrCreateBiomeHISM(EColonyBiome Biome, uint8 Variant);
+    UHierarchicalInstancedStaticMeshComponent* GetOrCreateRockHISM(EColonyRockType RockType);
+    UHierarchicalInstancedStaticMeshComponent* GetOrCreateResourceHISM(EColonyResourceType Resource, uint8 Variant);
+    UHierarchicalInstancedStaticMeshComponent* GetOrCreateTreeHISM(int32 TreeID);
+
+    // [NEW]
+    UHierarchicalInstancedStaticMeshComponent* GetOrCreateBuildingHISM(EColonyBuildingMaterial Mat, EColonyBuildingType Type, EColonyBuildingStage Stage);
+
+    void SetTreeCustomData(UHierarchicalInstancedStaticMeshComponent* HISM, int32 InstanceIndex, float ShakeAmount);
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ColonyEnums.generated.h"
+
+UENUM(BlueprintType)
+enum class EColonyBiome : uint8
+{
+	None = 0,
+	Water,
+	DeepWater,
+	Sand,
+	Grass,
+	Forest,
+	Mountain,
+	Snow,
+	IceSheet,
+	Jungle,
+	Swamp,
+	Savanna,
+	Tundra,
+	Dunes
+};
+
+UENUM(BlueprintType)
+enum class EColonyResourceType : uint8
+{
+	None = 0,
+    
+    // --- BASIC ---
+	Wood,           
+    Food,           
+    
+    // --- METALS & MINERALS ---
+    Steel,
+    Plasteel,
+    Silver,
+    Gold,
+    Uranium,
+    Jade,
+    
+    // --- STONE BLOCKS ---
+    GraniteBlocks,
+    MarbleBlocks,
+    SandstoneBlocks,
+    LimestoneBlocks,
+    SlateBlocks,
+    
+    // --- PLANT MATTER ---
+    Cloth,
+    Devilstrand,
+    Cotton, 
+    Hay,
+    Ambrosia,
+    
+    // --- FABRICS & LEATHER ---
+    Synthread,
+    Hyperweave,
+    Leather,
+    Wool,
+    
+    // --- FUEL & CHEMICALS ---
+    Chemfuel,
+    Neutroamine,
+    Shells,
+    
+    // --- TECH ---
+    Components,
+    AdvancedComponents,
+    PersonaCore,
+    Techprints,
+    
+    // --- DLC / SPECIAL ---
+    Psytrainers,    
+    AnimaGrass,     
+    BioPod,         
+    Relic,          
+    Genepack,       
+    Nanites,        
+    SignalChip,     
+    PowerfocusChip, 
+    Bioferrite,     
+    Shards,         
+    
+    // Legacy / Generic
+	Stone,          
+	Ore             
+};
+
+UENUM(BlueprintType)
+enum class EColonyBuildingType : uint8
+{
+    None = 0,
+    Wall,
+    Fence,
+    Column,
+    Door,
+    Floor,
+    Bridge,
+    Furniture,
+    Production,
+    Storage,
+    Defense
+};
+
+UENUM(BlueprintType)
+enum class EColonyBuildingStage : uint8
+{
+    Foundation  UMETA(DisplayName = "Foundation"),  
+    Framing     UMETA(DisplayName = "Framing"),     
+    Built       UMETA(DisplayName = "Built")        
+};
+
+UENUM(BlueprintType)
+enum class EColonyBuildingMaterial : uint8
+{
+    Wood        UMETA(DisplayName = "Wood"),
+    Steel       UMETA(DisplayName = "Steel"),
+    Granite     UMETA(DisplayName = "Granite"),
+    Limestone   UMETA(DisplayName = "Limestone"),
+    Marble      UMETA(DisplayName = "Marble"),
+    Sandstone   UMETA(DisplayName = "Sandstone"),
+    Slate       UMETA(DisplayName = "Slate"),
+    Plasteel    UMETA(DisplayName = "Plasteel"),
+    Uranium     UMETA(DisplayName = "Uranium"),
+    Gold        UMETA(DisplayName = "Gold"),
+    Silver      UMETA(DisplayName = "Silver"),
+    Jade        UMETA(DisplayName = "Jade"),
+    Cloth       UMETA(DisplayName = "Cloth"), 
+    Straw       UMETA(DisplayName = "Straw"), 
+    Concrete    UMETA(DisplayName = "Concrete")
+};
+
+UENUM(BlueprintType)
+enum class EColonyJob : uint8
+{
+    None = 0,
+    Builder,
+    Miner,
+    Forester,
+    Hauler,
+    Soldier,
+    Researcher,
+    Cook,
+    Doctor
+};
+
+UENUM(BlueprintType)
+enum class EColonyUnitState : uint8
+{
+    Idle = 0,
+    Moving,
+    Working,
+    Sleeping,
+    Eating,
+    Combat,
+    Recreation
+};
+
+UENUM(BlueprintType)
+enum class EColonyRockType : uint8
+{
+    None = 0,
+    Marble,
+    Granite,
+    Limestone,
+    Sandstone,
+    Slate,
+    Steel,
+    Plasteel,
+    Uranium,
+    Gold,
+    Silver,
+    Jade
+};
+
+UENUM(BlueprintType)
+enum class EColonyWorldTheme : uint8
+{
+    Temperate = 0,
+    Tropical = 1,
+    Desert = 2,
+    Arctic = 3
+};
+
+UENUM(BlueprintType)
+enum class EColonyXenotype : uint8
+{
+    Baseliner = 0 UMETA(DisplayName = "Baseliner"),
+    Genie         UMETA(DisplayName = "Genie"),
+    Highmate      UMETA(DisplayName = "Highmate"),
+    Dirtmole      UMETA(DisplayName = "Dirtmole"),
+    Impid         UMETA(DisplayName = "Impid"),
+    Pigskin       UMETA(DisplayName = "Pigskin"),
+    Neanderthal   UMETA(DisplayName = "Neanderthal"),
+    Sanguophage   UMETA(DisplayName = "Sanguophage"),
+    Yttakin       UMETA(DisplayName = "Yttakin"),
+    Waster        UMETA(DisplayName = "Waster"),
+    Ghoul         UMETA(DisplayName = "Ghoul"),
+    Shambler      UMETA(DisplayName = "Shambler"),
+    Sightstealer  UMETA(DisplayName = "Sightstealer"),
+    Creepjoiner   UMETA(DisplayName = "Creepjoiner")
+};
+
+// [NEW] Режимы ввода игрока (Smart Shapes)
+UENUM(BlueprintType)
+enum class EColonyInputMode : uint8
+{
+    Idle,           // Обычный режим (выделение юнитов)
+    Build_DragNew,  // Тянем новую форму (Ghost)
+    Build_Edit      // Редактируем форму за ручки (Handles)
+};
+
+// [NEW] Идентификаторы ручек манипуляторов
+UENUM(BlueprintType)
+enum class EColonyPreviewHandle : uint8
+{
+    None = 0,
+    TopLeft,
+    TopRight,
+    BotLeft,
+    BotRight,
+    TopEdge,
+    BotEdge,
+    LeftEdge,
+    RightEdge,
+    Center // Для перемещения всей фигуры
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/Types/ColonyEnums.h"
+#include "ColonyStructs.generated.h"
+
+// Enums moved to ColonyEnums.h to avoid conflicts
+
+USTRUCT(BlueprintType)
+struct FColonyTileData
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadWrite)
+    FIntVector2 Coordinates = FIntVector2::ZeroValue;
+
+    UPROPERTY(BlueprintReadWrite)
+    EColonyBiome BiomeType = EColonyBiome::None;
+
+    UPROPERTY(BlueprintReadWrite)
+    float HeightValue = 0.0f;
+
+    UPROPERTY(BlueprintReadWrite)
+    float WorldSurfaceZ = 0.0f;
+
+    UPROPERTY(BlueprintReadWrite)
+    EColonyResourceType ResourceType = EColonyResourceType::None;
+
+    UPROPERTY(BlueprintReadWrite)
+    uint8 ResourceVariant = 0;
+
+    UPROPERTY(BlueprintReadWrite)
+    int32 RegionID = 0;
+
+    UPROPERTY(BlueprintReadWrite)
+    bool bIsRiver = false;
+};
+
+USTRUCT(BlueprintType)
+struct FColonyResourceInstance
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    uint8 TypeID = 0;
+
+    UPROPERTY()
+    FVector Offset = FVector::ZeroVector;
+};
+
+// Данные об экземпляре здания (Runtime)
+USTRUCT(BlueprintType)
+struct FColonyBuildingInstance
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly)
+    int32 BuildingID = -1;
+
+    UPROPERTY(BlueprintReadOnly)
+    FIntVector2 Origin = FIntVector2::ZeroValue;
+
+    UPROPERTY(BlueprintReadOnly)
+    FIntVector2 Size = FIntVector2(1, 1);
+
+    UPROPERTY(BlueprintReadOnly)
+    EColonyBuildingMaterial Material = EColonyBuildingMaterial::Wood;
+    
+    UPROPERTY(BlueprintReadOnly)
+    EColonyBuildingType Type = EColonyBuildingType::Wall;
+
+    UPROPERTY(BlueprintReadOnly)
+    float Progress = 0.0f; // 0.0 to 1.0
+
+    UPROPERTY(BlueprintReadOnly)
+    EColonyBuildingStage CurrentStage = EColonyBuildingStage::Foundation;
+};
+
+USTRUCT(BlueprintType)
+struct FColonyWorldGenerationConfig
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    int32 MapSize = 64;
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    int32 Seed = 12345;
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    float NoiseFrequency = 0.02f;
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    float SeaLevel = 0.3f;
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    float MountainLevel = 0.7f;
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    EColonyWorldTheme WorldTheme = EColonyWorldTheme::Temperate;
+
+    UPROPERTY(BlueprintReadWrite, EditAnywhere)
+    int32 RiverCount = 10;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Data/Definitions/ColonyBuildingDefinition.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "Core/Types/ColonyStructs.h"
+#include "ColonyBuildingDefinition.generated.h"
+
+// Набор мешей для КОНКРЕТНОГО материала (например, Дерево)
+// Содержит все возможные вариации конструкций из этого материала
+USTRUCT(BlueprintType)
+struct FColonyBuildingMeshSet
+{
+    GENERATED_BODY()
+
+    // --- STAGES (Shared) ---
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* FoundationMesh = nullptr; // 0-33%
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* FramingMesh = nullptr;    // 33-66%
+
+    // --- TYPES (Finished 100%) ---
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* WallMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* FenceMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* ColumnMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* DoorMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* FloorMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    UStaticMesh* BridgeMesh = nullptr;
+};
+
+/**
+ * Хранит ссылки на сгенерированные меши зданий.
+ * Ключ TMap - Материал. Значение - Набор всех мешей (стена, дверь, пол) из этого материала.
+ */
+UCLASS(BlueprintType)
+class GOODSIMSIMULATOR_API UColonyBuildingDefinition : public UDataAsset
+{
+    GENERATED_BODY()
+
+public:
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visuals")
+    TMap<EColonyBuildingMaterial, FColonyBuildingMeshSet> BuildingMeshes;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy")
+    int32 BaseCostPerTile = 5;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Systems/ConstructionSystem/ColonyBuildingSubsystem.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Core/Types/ColonyStructs.h"
+#include "ColonyBuildingSubsystem.generated.h"
+
+class UColonyGridManager;
+class AColonyWorldRenderer;
+
+/**
+ * Управляет процессом строительства и жизненным циклом зданий.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API UColonyBuildingSubsystem : public UWorldSubsystem
+{
+    GENERATED_BODY()
+
+public:
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+    // Запрос на постройку прямоугольной области (Smart Shape Build)
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    bool RequestConstructionArea(const FIntVector2& Min, const FIntVector2& Max, EColonyBuildingType Type, EColonyBuildingMaterial Material);
+
+    // Добавить прогресс (вызывается рабочими)
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    void AddConstructionProgress(int32 BuildingID, float Amount);
+
+private:
+    UPROPERTY()
+    UColonyGridManager* GridManager;
+
+    UPROPERTY()
+    AColonyWorldRenderer* WorldRenderer;
+
+    void UpdateBuildingStage(int32 BuildingID, EColonyBuildingStage NewStage);
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Systems/WorldSystem/ColonyGridManager.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/NoExportTypes.h"
+#include "Core/Types/ColonyStructs.h"
+#include "Core/Types/ColonyEnums.h" 
+#include "Systems/Generation/Themes/ColonyThemeBase.h"
+#include "ColonyGridManager.generated.h"
+
+/**
+ * Хранилище данных сетки мира.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API UColonyGridManager : public UObject
+{
+    GENERATED_BODY()
+
+public:
+    void InitializeGrid(const TArray<FColonyTileData>& WorldData, int32 InMapSize, UColonyThemeBase* Theme, int32 Seed);
+    
+    bool GetTileData(const FIntVector2& Coords, FColonyTileData& OutData) const;
+    void UpdateTileZ(const FIntVector2& Coords, float NewZ);
+    bool IsWalkable(const FIntVector2& Coords) const;
+    FIntVector2 GetRandomWalkableLocation() const;
+    TArray<FIntVector2> GetWalkableNeighbors(const FIntVector2& Center) const;
+    
+    UFUNCTION(BlueprintCallable, Category = "HeightMap")
+    float GetSurfaceZ(const FVector& WorldPos) const;
+
+    UFUNCTION(BlueprintCallable, Category = "HeightMap")
+    FIntVector2 WorldToGrid(const FVector& WorldPos) const;
+
+    UFUNCTION(BlueprintCallable, Category = "HeightMap")
+    FVector ClampToMapBounds(const FVector& WorldPos) const;
+
+    // --- TREES ---
+    void RegisterTree(const FIntVector2& Coords, uint8 TypeID, const FVector& Offset);
+
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    bool GetTreeTypeAt(const FIntVector2& Coords, uint8& OutType) const;
+
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    bool GetTreeVisualLocation(const FIntVector2& Coords, FVector& OutLocation) const;
+
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    bool FindNearestTree(const FVector& WorldPos, FIntVector2& OutCoords) const;
+
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    void RemoveTreeAt(const FIntVector2& Coords);
+    
+    void ReserveTree(const FIntVector2& Coords);
+
+    // --- ROCKS ---
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    bool FindNearestRock(const FVector& WorldPos, FIntVector2& OutCoords) const;
+
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    void RemoveRockAt(const FIntVector2& Coords);
+    
+    void ReserveRock(const FIntVector2& Coords);
+    void UnreserveRock(const FIntVector2& Coords);
+
+    bool GetRockVisualLocation(const FIntVector2& Coords, FVector& OutLocation) const;
+
+    UFUNCTION(BlueprintCallable, Category = "Resources")
+    bool GetRockTypeAt(const FIntVector2& Coords, uint8& OutType) const;
+
+    bool HasRockAt(const FIntVector2& Coords) const;
+
+    // --- BUILDINGS [RESTORED] ---
+    
+    // Проверяет, можно ли построить здание указанного размера в данной точке
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    bool CanBuildAt(const FIntVector2& Origin, const FIntVector2& Size) const;
+
+    // Регистрирует здание в сетке. Возвращает ID нового здания.
+    int32 RegisterBuilding(const FIntVector2& Origin, const FIntVector2& Size, EColonyBuildingMaterial Material);
+
+    // Возвращает ID здания в клетке или 0
+    UFUNCTION(BlueprintCallable, Category = "Construction")
+    int32 GetBuildingIDAt(const FIntVector2& Coords) const;
+
+    FColonyBuildingInstance* GetBuildingMutable(int32 BuildingID);
+
+    FVector GetWorldLocationFromGrid(const FIntVector2& Coords) const;
+    int32 GetMapSize() const { return MapSize; }
+
+private:
+    UPROPERTY()
+    TMap<int32, FColonyTileData> GridMap;
+
+    UPROPERTY()
+    TMap<int32, FColonyResourceInstance> TreeMap;
+
+    UPROPERTY()
+    TMap<int32, FColonyResourceInstance> RockMap;
+
+    // [NEW] Buildings Storage
+    UPROPERTY()
+    TMap<int32, FColonyBuildingInstance> Buildings; // ID -> Instance
+
+    UPROPERTY()
+    TMap<int32, int32> TileToBuildingID; // TileHash -> BuildingID
+
+    TSet<int32> ReservedTrees;
+    
+    TMap<int32, int32> RockReservationCounts;
+    const int32 MaxMinersPerRock = 3;
+
+    int32 MapSize = 0;
+    const float TileSize = 200.0f;
+    int32 NextBuildingID = 1;
+
+    int32 GetHash(const FIntVector2& Coords) const { return Coords.X * 10000 + Coords.Y; }
+    
+    bool IsRockExposed(const FIntVector2& Coords) const;
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/Public/Tools/ColonyItemBaker.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Data/Definitions/ColonyItemDefinition.h"
+#include "ColonyItemBaker.generated.h"
+
+/**
+ * Инструмент для процедурной генерации и запекания мешей предметов (Wood, Stone, Food).
+ * Создает статические меши с вариациями (Small, Medium, Large) и сохраняет их в DataAsset.
+ */
+UCLASS()
+class GOODSIMSIMULATOR_API AColonyItemBaker : public AActor
+{
+    GENERATED_BODY()
+    
+public:    
+    AColonyItemBaker();
+
+    UPROPERTY(EditAnywhere, Category = "Baking")
+    UColonyItemDefinition* TargetDefinition;
+
+    UPROPERTY(EditAnywhere, Category = "Baking")
+    FString SavePath = TEXT("/Game/GeneratedItems/");
+
+    UPROPERTY(EditAnywhere, Category = "Baking|Materials")
+    UMaterialInterface* BaseMaterial;
+
+    // Запечь все типы ресурсов
+    UFUNCTION(CallInEditor, Category = "Baking")
+    void BakeAllItems();
+
+private:
+#if WITH_EDITOR
+    class UStaticMesh* BakeItemMesh(EColonyResourceType Type, int32 AmountVariant); // 0=Small, 1=Medium, 2=Large
+#endif
+};
+]]>
+</file>
+<file path="Source/GoodSimSimulator/GoodSimSimulator.Build.cs">
+<![CDATA[
+using UnrealBuildTool;
+
+public class GoodSimSimulator : ModuleRules
+{
+    public GoodSimSimulator(ReadOnlyTargetRules Target) : base(Target)
+    {
+        PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+        PublicDependencyModuleNames.AddRange(new string[] { 
+            "Core", 
+            "CoreUObject", 
+            "Engine", 
+            "InputCore", 
+            "EnhancedInput",
+            
+            // MESH GENERATION DEPENDENCIES (Fixes LNK2019 for MeshDescription)
+            "MeshDescription",
+            "StaticMeshDescription",
+            "MeshConversion", 
+
+            // MASS ENTITY DEPENDENCIES
+            "MassEntity",
+            "MassCommon",       
+            "MassMovement",     
+            "MassActors",       
+            "MassRepresentation",
+            "MassSpawner",
+            "MassLOD",          // [FIX] Added for UMassLODCollectorTrait
+            "StructUtils",
+            "NavigationSystem",
+            "MassNavigation",   
+            "AIModule"
+        });
+
+        PrivateDependencyModuleNames.AddRange(new string[] {  });
+    }
+}
+]]>
+</file>
+<file path="Source/DataForAI.txt">
+<![CDATA[
+[LESSON_LEARNED]
+Issue: Linker Error (LNK2019) for methods at end of file.
+Cause: AI Generation output truncated the source file, causing missing function definitions in the compiled object, even if file write appeared successful.
+Solution: When regenerating large files, ensure the buffer is fully flushed and valid code (like closing braces or final functions) is strictly checked.
+
+[LESSON_LEARNED]
+Issue: Infinite Logic Loop / Instant Task Completion.
+Cause: AI was finding nearest resource, arriving (instantly if spawned nearby), completing work, and then finding the SAME resource again because it wasn't removed from the data structure.
+Solution: Ensure resource consumption logic (RemoveTreeAt) is called immediately upon task completion to invalidate the target and force the AI to seek a new one.
+
+[LESSON_LEARNED]
+Issue: Runtime Assertion 'IsProcessing() == false' during Entity Spawn.
+Cause: Calling SpawnEntities (synchronous) inside a Processor's Execute method (which runs during Mass processing lock).
+Solution: Use `GetWorld()->GetTimerManager().SetTimerForNextTick(...)` to defer spawning logic to the start of the next frame/tick, outside the processing lock.
+
+[LESSON_LEARNED]
+Issue: UHT Error "Enum shares engine name".
+Cause: Redefining an Enum in a Struct header (ColonyStructs.h) that was already defined in an Enum header (ColonyEnums.h).
+Solution: Always check ColonyEnums.h before defining new Enums. Consolidate all Enums in ColonyEnums.h to avoid conflicts and circular dependencies.
+
+[LESSON_LEARNED]
+Issue: C2039 'Method is not a member of Class' after partial code update.
+Cause: When updating header files (.h) to add new methods, I likely provided an incomplete or truncated XML block, causing the compiler to miss the declarations, even though the implementation (.cpp) was written. Or, I updated .cpp first and forgot to update .h in a previous turn.
+Solution: Always ensure Header and CPP updates are paired and fully regenerated if there's any doubt about file state.
+]]>
+</file>
+<file path="Source/DataForUser.txt">
+<![CDATA[
+// =========================================================
+// CUSTOM HLSL: COLONY TREE COLORIZER (FULL PALETTE)
+// Paste this into a Custom Node in your Material Graph
+// =========================================================
+// Inputs:
+// - Alpha (Scalar): VertexColor.A
+// - Mask  (Scalar): VertexColor.G
+// Output: float3 (RGB Color)
+
+int ID = round(Alpha * 100.0);
+// --- PALETTE DEFINITION ---
+float3 WoodDark     = float3(0.3, 0.25, 0.2);
+float3 WoodLight    = float3(0.6, 0.5, 0.4);
+float3 WoodGrey     = float3(0.5, 0.5, 0.55);
+float3 WoodRed      = float3(0.4, 0.2, 0.1);
+float3 WoodWhite    = float3(0.95, 0.95, 0.9);
+float3 BlackWood    = float3(0.1, 0.1, 0.1);
+
+float3 GreenBright  = float3(0.3, 0.8, 0.1);
+float3 GreenDeep    = float3(0.05, 0.3, 0.05);
+float3 GreenPale    = float3(0.5, 0.6, 0.4);
+float3 GreenNormal  = float3(0.2, 0.6, 0.2);
+float3 GreenDark    = float3(0.1, 0.3, 0.1);
+float3 FruitYellow  = float3(1.0, 0.8, 0.1);
+float3 FruitRed     = float3(0.8, 0.2, 0.1);
+float3 FlowerPurple = float3(0.5, 0.2, 0.9);
+float3 FlowerRed    = float3(0.9, 0.1, 0.1);
+float3 FlowerPink   = float3(1.0, 0.7, 0.8);
+float3 FlowerWhite  = float3(0.95, 0.95, 1.0);
+float3 AutumnRed    = float3(0.9, 0.3, 0.1);
+float3 AutumnYellow = float3(0.9, 0.8, 0.2);
+
+float3 T = WoodDark; // Trunk Color
+float3 L = GreenNormal; // Leaf Color
+
+// --- TROPICAL (0-29) ---
+if      (ID == 0)  { T = WoodLight; L = GreenBright; } // Palm
+else if (ID == 1)  { T = GreenPale; L = GreenBright; } // Banana
+else if (ID == 2)  { T = WoodLight; L = GreenDeep; }   // Kapok
+else if (ID == 3)  { T = WoodDark;  L = GreenBright; } // Mangrove
+else if (ID == 4)  { T = WoodLight; L = GreenDeep; }   // Banyan
+else if (ID == 5)  { T = WoodDark;  L = GreenDeep; }   // Mango
+else if (ID == 6)  { T = GreenPale; L = GreenBright; } // Papaya
+else if (ID == 7)  { T = WoodLight; L = GreenDeep; }   // Durian
+else if (ID == 8)  { T = WoodDark;  L = GreenBright; } // Breadfruit
+else if (ID == 9)  { T = WoodDark;  L = GreenDeep; }   // Avocado
+else if (ID == 10) { T = WoodDark;  L = GreenDeep; }   // Cocoa
+else if (ID == 11) { T = WoodLight; L = GreenBright; } // Coconut
+else if (ID == 12) { T = WoodDark;  L = GreenPale; }   // Date
+else if (ID == 13) { T = WoodLight; L = GreenBright; } // Guava
+else if (ID == 14) { T = WoodDark;  L = GreenDeep; }   // Lychee
+else if (ID == 15) { T = WoodDark;  L = GreenBright; } // Rambutan
+else if (ID == 16) { T = WoodDark;  L = GreenDeep; }   // Jackfruit
+else if (ID == 17) { T = BlackWood; L = GreenDeep; }   // Ebony
+else if (ID == 18) { T = WoodDark;  L = GreenDeep; }   // Mahogany
+else if (ID == 19) { T = WoodLight; L = GreenPale; }   // Teak
+else if (ID == 20) { T = float3(0.8,0.8,0.8); L = GreenBright; } // Rubber
+else if (ID == 21) { T = WoodLight; L = GreenDeep; }   // Ficus
+else if (ID == 22) { T = GreenDeep; L = GreenBright; } // Monstera
+else if (ID == 23) { T = GreenPale; L = GreenBright; } // Bamboo
+else if (ID == 24) { T = WoodDark; L = FlowerPurple;} // Jacaranda
+else if (ID == 25) { T = WoodLight; L = FlowerRed; }   // Delonix
+else if (ID == 26) { T = WoodDark; L = FlowerPurple;} // Orchid
+else if (ID == 27) { T = GreenDeep; L = GreenDeep; }   // Vines
+
+// --- TEMPERATE (30-49) ---
+else if (ID == 30) { T = WoodDark;  L = GreenNormal; } // Oak
+else if (ID == 31) { T = WoodWhite; L = GreenPale; }   // Birch
+else if (ID == 32) { T = WoodDark;  L = GreenPale; }   // Willow
+else if (ID == 33) { T = WoodGrey;  L = GreenNormal; } // Poplar
+else if (ID == 34) { T = WoodRed;   L = FlowerPink; }  // Sakura
+else if (ID == 35) { T = WoodDark;  L = AutumnRed; }   // Maple
+else if (ID == 36) { T = WoodGrey;  L = GreenPale; }   // Ash
+else if (ID == 37) { T = WoodDark;  L = GreenNormal; } // Elm
+else if (ID == 38) { T = WoodGrey;  L = GreenNormal; } // Linden
+else if (ID == 39) { T = WoodGrey; L = AutumnYellow;} // Beech
+else if (ID == 40) { T = WoodDark;  L = GreenDark; }   // Spruce
+else if (ID == 41) { T = WoodRed;   L = GreenDark; }   // Pine
+else if (ID == 42) { T = WoodGrey; L = AutumnYellow;} // Larch
+else if (ID == 43) { T = WoodGrey;  L = GreenNormal; } // Alder
+else if (ID == 44) { T = WoodDark;  L = GreenNormal; } // Chestnut
+else if (ID == 45) { T = WoodGrey; L = AutumnYellow;} // Aspen
+else if (ID == 46) { T = WoodDark;  L = GreenDark; }   // Cedar
+else if (ID == 47) { T = WoodGrey;  L = GreenDark; }   // Fir
+
+// --- ARCTIC (50-54) ---
+else if (ID == 50) { T = float3(0.4,0.2,0.1); L = float3(0.8,0.4,0.1); } // Dwarf Birch
+else if (ID == 51) { T = float3(0.5,0.5,0.5); L = float3(0.6,0.7,0.6); } // Polar Willow
+else if (ID == 52) { T = float3(0.85,0.9,0.95); L = T; }                 // Reindeer Moss
+else if (ID == 53) { T = float3(0.2,0.5,0.2); L = float3(1.0,0.9,0.1); } // Polar Poppy
+else if (ID == 54) { T = float3(0.2,0.4,0.1); L = FlowerWhite; }         // Dryas
+
+// --- DESERT (60-68) ---
+else if (ID == 60) { T = float3(0.2,0.5,0.2); L = T; } // Saguaro
+else if (ID == 61) { T = float3(0.25,0.55,0.25); L = T; } // Organ Pipe
+else if (ID == 62) { T = float3(0.6,0.5,0.4);  L = float3(0.2,0.4,0.2); } // Joshua
+else if (ID == 63) { T = float3(0.5,0.4,0.3);  L = float3(0.3,0.5,0.1); } // Acacia
+else if (ID == 64) { T = float3(0.6,0.55,0.5); L = T; } // Saxaul
+else if (ID == 65) { T = float3(0.3,0.6,0.3);  L = T; } // Opuntia
+else if (ID == 66) { T = float3(0.5,0.4,0.3);  L = float3(0.3,0.5,0.4); } // Agave
+else if (ID == 67) { T = float3(0.5,0.6,0.3);  L = T; } // Camel Thorn
+else if (ID == 68) { T = float3(0.4,0.3,0.2);  L = float3(0.3,0.4,0.2); } // Welwitschia
+
+// Blend based on Green Channel Mask (0=Trunk, 1=Leaves)
+return lerp(T, L, Mask);
+
+// =========================================================
+// CUSTOM HLSL: TREE CHOP SHAKE (WPO)
+// Paste this into a SECOND Custom Node
+// =========================================================
+// Inputs:
+// - Shake (Scalar): PerInstanceCustomData0 (Default 0.0)
+// - Gradient (Scalar): VertexColor.R (0=Root, 1=Top)
+// - Normal (Vector3): VertexNormalWS
+// - Time (Scalar): Time
+// Output: float3 (World Position Offset)
+
+// Настройки
+float Speed = 35.0;      // Частота вибрации (быстрая тряска)
+float Amplitude = 4.0;   // Сила отклонения (в см/юнитах)
+
+// Формула тряски
+// sin(Time * Speed) -> Быстрая волна -1..1
+// Gradient -> Чтобы корни (0) стояли жестко, а верхушка (1) тряслась
+// Shake -> Множитель включения (приходит из C++ кода: 0 = покой, 1 = рубят)
+float3 Offset = Normal * sin(Time * Speed) * Gradient * Shake * Amplitude;
+
+return Offset;
+
+// =========================================================
+// INSTRUCTIONS
+// =========================================================
+// 1. Open M_Tree (or your Tree Material).
+// 2. Add "PerInstanceCustomData" node.
+// 3. Connect Index 0 of CustomData to "Shake" input of the Custom Node above.
+// 4. Add "VertexColor" node. Connect Red to Gradient.
+// 5. Add "VertexNormalWS" node. Connect to Normal.
+// 6. Connect Custom Node Output to "World Position Offset" pin of Main Material Node.
+// 7. PROFIT! Trees now shake when chopped.
+]]>
+</file>
+<file path="Source/Library.txt">
+<![CDATA[
+Source/GoodSimSimulator/Public/Core/Types/ColonyEnums.h - Биомы и типы ресурсов.
+Source/GoodSimSimulator/Public/Core/Types/ColonyStructs.h - Структуры тайлов и конфиги.
+Source/GoodSimSimulator/Public/Mass/Fragments/ColonyUnitFragments.h - Фрагменты анимации и состояния.
+Source/GoodSimSimulator/Public/Mass/Fragments/ColonyNavigationFragments.h - [RENAMED] Фрагменты навигации.
+Source/GoodSimSimulator/Public/Mass/Processors/Movement/MassFlowFieldProcessor.h - Процессор движения.
+]]>
+</file>
+<file path="Source/PlanOfDevelopment.txt">
+<![CDATA[
+Good Sim Simulator - Development Plan
+
+[DONE] 1-16.
+- [DEBUG] "Nuclear Option": Implemented Brute Force override of ALL ISMC and Actor data in the world.
+- [DEBUG] Ignores Mass Entity ID mapping to verify Renderer pipeline.
+
+[DONE] 17. Resource Harvesting Expansion
+- [DONE] Identified Spawn Logic (ColonyMapGenerator -> ColonyGridManager).
+- [DONE] Identified Movement Logic (MassFlowFieldProcessor).
+- [DONE] Implemented MassHarvestProcessor (Find -> Move -> Chop logic).
+- [DONE] Added Debug Logging to Processors to trace logic (User Request).
+- [DONE] Implemented Tree Destruction (Remove from Grid).
+- [DONE] Tuning: Reduced Acceptance Radius to 60.0f and added Face-Target rotation.
+- [DONE] Implemented Visual Feedback: Trees Shake when chopped (HLSL WPO + C++ CustomData).
+- [DONE] Implemented Resource Baking System (ColonyItemBaker).
+- [DONE] Added Manifest Text Generation for Baked Items (Source/GeneratedItems/ItemsManifest.txt).
+- [DONE] Implement Resource Drop (Spawn Item Entity via ColonyResourceSubsystem).
+- [DONE] TUNING: Rescaled Baked Items (0.15x scale) to match user expectations.
+- [DONE] Implemented Rock Mining: Added RockMap to GridManager, HISM removal in Renderer, Mining Logic in HarvestProcessor.
+- [DONE] TUNING: Switched Priority to ROCKS FIRST (MassHarvestProcessor).
+- [DONE] TUNING: Implemented "Edge Mining" logic (IsRockExposed) to prevent mining unreachable inner rocks.
+- [DONE] FIXED: Increased Mining Radius (220.0f) to allow reaching Rock centers from adjacent tiles.
+- [DONE] FIXED: Recalculated Tile Z (Raycast) after rock mining to prevent units floating in air.
+- [DONE] FIXED: Resource Spawn Height now accounts for removed rock (Spawn Logic Order swapped).
+- [DONE] FIXED: Implemented Correct Rock Drop Types (Gold -> Gold, Steel -> Steel) by propagating Theme data to GridManager.
+- [DONE] FEATURE: Multi-Mining. Allowed up to 3 pawns to mine a single rock simultaneously.
+
+[IN PROGRESS] 18. Construction System (Stage 1: Assets & Logic)
+- [DONE] Created `ColonyBuildingDefinition` DataAsset structure.
+- [DONE] Created `ColonyBuildingBaker` tool to procedurally generate meshes (Foundation, Framing, Walls) for 4 materials.
+- [DONE] Added Enums `EColonyBuildingStage` and `EColonyBuildingMaterial`.
+- [DONE] Implemented `ColonyBuildingSubsystem` for logic (Request Area/Progress).
+- [DONE] Implemented `ColonyPreviewActor` for Smart Shape visualization.
+- [DONE] Updated `ColonyPlayerController` to support Offset Touch and Smart Shape Input (Drag -> Edit -> Confirm).
+- [ ] Update `ColonyGridManager` to store Building Instances. (Done in previous steps, just verified).
+- [ ] Update `ColonyWorldRenderer` to render buildings via HISM using baked meshes. (Done in previous steps).
+
+[TODO] 19. Construction AI
+- [ ] Create `MassBuildProcessor`.
+- [ ] Add `MassBuilderTrait`.
+]]>
+</file>
+<file path="Source/ResearchTask.txt">
+<![CDATA[
+[TEST CASE: MATH RAYCAST]
+1. Запустите игру.
+2. Кликните в любом месте экрана (даже на черном фоне/пустоте).
+   - Ожидание: Появится красная точка (Debug Point) на уровне земли.
+   - Это значит, что математический Raycast работает.
+3. Потяните мышь.
+   - Ожидание: Прямоугольник строительства обновляется плавно, без рывков.
+   - Призрак стены теперь должен выглядеть как тонкие столбики (0.25 scale), а не как толстые кубы.
+4. Отпустите. Схватите ручку.
+   - Ожидание: Сфера ручки большая (1.5x), в нее легко попасть.
+   - При наведении (клике) сфера подсвечивается (в DebugMsg: "Handle Grabbed").
+]]>
+</file>
+
+```
+
